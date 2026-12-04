@@ -22,8 +22,12 @@ test('clean Windows staging creates the embedded page and all source resources',
     fs.writeFileSync(path.join(root, 'sounds/test.mp3'), 'sound');
     fs.mkdirSync(path.join(root, 'opencc/dictionary'), {recursive:true});
     fs.writeFileSync(path.join(root, 'opencc/dictionary/TSCharacters.txt'), 'dict');
+    // 预置陈旧音频文件，验证 stage 会清理旧资产子目录
+    fs.mkdirSync(path.join(shell, 'program-windows/sounds'), {recursive:true});
+    fs.writeFileSync(path.join(shell, 'program-windows/sounds/task_complete_distant.mp3'), 'stale');
     // Execute the source staging phase without the independent FFmpeg network download.
     new Function('require', '__dirname', stage.split('// 固定 LGPL')[0])(require, shell);
+    assert.equal(fs.existsSync(path.join(shell, 'program-windows/sounds/task_complete_distant.mp3')), false);
     const placeholder = fs.readFileSync(path.join(shell, 'dist/index.html'), 'utf8');
     assert.ok(placeholder.includes('background:transparent'));
     const resources = JSON.parse(fs.readFileSync('tauri-shell/tauri.windows.conf.json', 'utf8')).bundle.resources;

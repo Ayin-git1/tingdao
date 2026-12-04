@@ -17,7 +17,7 @@
 读取 https://github.com/Ayin-git1/tingdao readme,从国内镜像源下载三款适合我[这里填 Mac或Windows]系统的模型，并检查运行环境，若缺少，也请你一并为我安装并配置。
 ```
 - **macOS（Apple Silicon，macOS 12.3+）**：从 [Releases](https://github.com/Ayin-git1/tingdao/releases) 下载最新 DMG，将「听道.app」拖入「应用程序」。首次打开时，系统可能提示无法验证开发者并建议「移到废纸篓」，请不要移走，点「完成」后打开「系统设置 → 隐私与安全性」，拉到页面最底部，在听道的提示旁点击「仍要打开」，按提示输入密码验证，之后即可正常打开。
-- **Windows 10/11 x64**：下载 [v3.1.2 Windows 安装包](https://github.com/Ayin-git1/tingdao/releases/download/v3.1.2/tingdao_3.1.2_x64-setup.exe) 并运行。安装器会在需要时下载 WebView2；Python 和模型需自行准备，见[运行依赖](#dependencies)和[Windows 安装步骤](#windows-setup)。
+- **Windows 10/11 x64**：下载 [v3.1.10.4 Windows 安装包](https://github.com/Ayin-git1/tingdao/releases/download/v3.1.10.4/tingdao_3.1.10.4_x64-setup.exe) 并运行。安装器会在需要时下载 WebView2；Python 和模型需自行准备，见[运行依赖](#dependencies)和[Windows 安装步骤](#windows-setup)。
 - 安装包只含程序本体及 Windows 所需的 FFmpeg；Python 环境和模型需自行准备。源码 zip 运行时仍需自行安装 FFmpeg。系统声音采集使用系统自带能力，不需要虚拟声卡。
 
 <h2 id="features"><img src="./assets/readme/badges/features.svg" height="40" alt="核心功能"></h2>
@@ -159,7 +159,7 @@ Windows 安装版已包含 FFmpeg。安装 Python 后重开 PowerShell，并确�
 
 ### v3.1.10.4 · 2026-11-16
 
-[下载 macOS Apple Silicon 安装包](https://github.com/Ayin-git1/tingdao/releases/download/v3.1.10.4/tingdao_3.1.10.4_aarch64.dmg)。本版本暂无 Windows 安装包，Windows 用户请继续使用 v3.1.2。本次说明包含 3.1.10 至 3.1.10.4 的全部更新。
+[下载 macOS Apple Silicon 安装包](https://github.com/Ayin-git1/tingdao/releases/download/v3.1.10.4/tingdao_3.1.10.4_aarch64.dmg)　·　[下载 Windows 10/11 x64 安装包](https://github.com/Ayin-git1/tingdao/releases/download/v3.1.10.4/tingdao_3.1.10.4_x64-setup.exe)。本次说明包含 3.1.10 至 3.1.10.4 的全部更新，Windows 安装包同时包含下列统一代码库下的适配与修复。
 
 **复习**
 
@@ -178,5 +178,15 @@ Windows 安装版已包含 FFmpeg。安装 Python 后重开 PowerShell，并确�
 
 - **完成提示音多一种**：「设置」里的完成提示音可选新的「雀跃」。
 - **分享笔记包更干净**：导出的笔记包不再带上你自己的阅读位置、倍速、复习进度和文字划线样式，对方导入后从头开始。
+
+#### v3.1.10.4 Windows 适配 · 2026-12-04
+
+[下载 Windows 10/11 x64 安装包](https://github.com/Ayin-git1/tingdao/releases/download/v3.1.10.4/tingdao_3.1.10.4_x64-setup.exe)（55.2 MB，SHA-256 见发布页 `SHA256SUMS-3.1.10.4.txt`）。
+
+- 基于 v3.1.10.4 统一代码库完成 Windows 10/11 x64 完整适配与打包：同步支持总复习与复习打卡（含 SQLite 索引缓存）、配乐播放器、完整笔记包 ZIP 导入/导出、随包 `opencc` 简繁转换、签名热更新补丁与「听道使用说明」演示项目。
+- 修复 Windows 下复制 Markdown 文件到剪贴板在路径包含空格或中文时失败的问题（改用环境变量传参并以 UTF-8 执行）。
+- 修复 Windows 下配乐导入（`ffprobe` 读取中文曲目/歌手元数据）、媒体时长探测及移入系统回收站的 UTF-8 编码兼容问题，避免中文 Windows 默认编码报错或乱码。
+- 完善 Windows 首帧平台标识与录音快捷键文案同步、录音态 `Ctrl+F` 捕获、前端补丁锁文件防持续增长与无控制台签名校验，以及打包阶段陈旧音频/资源子目录清理。
+- 安装包已包含程序本体与 FFmpeg；Python 环境和本地模型仍需按 [Windows 安装步骤](#windows-setup) 自行准备。
 
 更早版本的更新说明见 [下载页面](https://github.com/Ayin-git1/tingdao/releases)，每个版本的页面顶部都有对应安装包的直接下载链接。

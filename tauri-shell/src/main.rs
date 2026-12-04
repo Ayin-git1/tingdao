@@ -29,6 +29,7 @@ use tauri::utils::config::Color;
 
 const READY_TIMEOUT_SECS: u64 = 60;
 const SERVE_TIMEOUT_SECS: u64 = 10;
+#[cfg(target_os = "macos")]
 const MICROPHONE_MODES_MENU_ID: &str = "microphone_modes";
 const SHUTDOWN_TIMEOUT_SECS: u64 = 35;
 const REPOSITORY_URL: &str = "https://github.com/Ayin-git1/tingdao";

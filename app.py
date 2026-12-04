@@ -2280,12 +2280,13 @@ def to_trash(p: Path):
         # Windows 没有可靠的"搬进目录"写法，走系统自带的 VisualBasic 回收站接口
         kind = "Directory" if p.is_dir() else "File"
         escaped_path = str(p).replace("'", "''")
-        ps = ("Add-Type -AssemblyName Microsoft.VisualBasic;"
+        ps = ("[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false);"
+              "Add-Type -AssemblyName Microsoft.VisualBasic;"
               f"[Microsoft.VisualBasic.FileIO.FileSystem]::Delete{kind}"
               f"('{escaped_path}','OnlyErrorDialogs','SendToRecycleBin')")
         try:
             r = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
-                               capture_output=True, text=True, timeout=60)
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         except Exception as e:
             raise RuntimeError(f"调用回收站失败：{type(e).__name__}")
         if not p.exists():
@@ -2325,7 +2326,7 @@ def probe_dur(path):
         r = subprocess.run(
             [ffmpeg_path("ffprobe"), "-v", "error", "-show_entries", "format=duration",
              "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
-            capture_output=True, text=True, timeout=60)
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         return float((r.stdout or "0").strip() or 0)
     except Exception:
         return 0.0
@@ -7125,9 +7126,14 @@ class App:
         out.mkdir(parents=True, exist_ok=True)
         f = out / f"{name or sid}.md"
         f.write_text(text or "", encoding="utf-8")
+        run_kwargs = {"capture_output": True, "text": True, "timeout": 15}
         if platform.system() == "Windows":
             cmd = ["powershell", "-NoProfile", "-Command",
-                   "Set-Clipboard -LiteralPath $args[0]", str(f)]
+                   "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false);"
+                   "Set-Clipboard -LiteralPath $env:TINGDAO_CLIP_PATH"]
+            run_kwargs["env"] = {**os.environ, "TINGDAO_CLIP_PATH": str(f)}
+            run_kwargs["encoding"] = "utf-8"
+            run_kwargs["errors"] = "replace"
         elif platform.system() == "Darwin":
             # JXA 写 NSURL: 访达、微信、邮件等都按文件粘贴
             cmd = ["osascript", "-l", "JavaScript", "-e",
@@ -7136,7 +7142,7 @@ class App:
                    "return pb.writeObjects($([$.NSURL.fileURLWithPath(argv[0])]));}", str(f)]
         else:
             raise RuntimeError("当前系统不支持复制文件")
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+        result = subprocess.run(cmd, **run_kwargs)
         if result.returncode != 0:
             raise RuntimeError((result.stderr or "").strip() or "写入剪贴板失败")
         return {"ok": True, "file": f.name}
@@ -7401,7 +7407,8 @@ class MusicLibrary:
                             raise RuntimeError('请选择支持的音频文件')
                         info = subprocess.run([ffmpeg_path('ffprobe'), '-v', 'error', '-show_format',
                                                '-show_streams', '-of', 'json', str(src)],
-                                              capture_output=True, text=True, timeout=60, check=True)
+                                              capture_output=True, text=True, encoding='utf-8', errors='replace',
+                                              timeout=60, check=True)
                         meta = json.loads(info.stdout)
                         streams = meta.get('streams', [])
                         if not any(s.get('codec_type') == 'audio' for s in streams):

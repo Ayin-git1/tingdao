@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const html=fs.readFileSync('index.html','utf8');
+const html=fs.readFileSync('index.html','utf8').replace(/\r\n/g,'\n');
 test('review disables background content while leaving settings and scrims interactive, then restores it',()=>{
   const classes=()=>({toggle(){},contains(){return false;}});
   const main={inert:false},sidebar={inert:false},feed={inert:false},collection={inert:true},audio={inert:false},level={inert:false};

@@ -134,7 +134,12 @@ class NoteBundleTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.export()
         self.assertFalse(self.zip.exists())
-        (self.d / 'audio.wav').symlink_to(self.d / 'audio.m4a')
+        try:
+            (self.d / 'audio.wav').symlink_to(self.d / 'audio.m4a')
+        except OSError as error:
+            if getattr(error, 'winerror', None) == 1314:
+                self.skipTest('Windows symlink privilege is unavailable')
+            raise
         with self.assertRaises(RuntimeError):
             self.export()
 

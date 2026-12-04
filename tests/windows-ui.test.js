@@ -29,3 +29,9 @@ test('platform hints are applied pre-paint (no first-frame ⌘ flash on Windows)
   assert.equal(html.includes("let hostPlatform = window.__TD_PLATFORM__ || 'Darwin'"), true);
   assert.equal(html.includes('syncPlatformUI(hostPlatform);'), true, 'boot applies platform synchronously');
 });
+
+test('Windows updates aboutPlatform, recordShortcutButton, and recording Ctrl+F capture', () => {
+  assert.match(html, /\$\('aboutPlatform'\)\.textContent = platform === 'Windows' \? 'Windows'/);
+  assert.match(html, /\$\('recordShortcutButton'\)\.textContent = mac \? '⌘ ⇧ R' : 'Ctrl\+Shift\+R'/);
+  assert.match(html, /if\(hostPlatform !== 'Windows'\) return;\s*if\(!e\.ctrlKey \|\| e\.metaKey/);
+});

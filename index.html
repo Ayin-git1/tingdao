@@ -8858,6 +8858,10 @@ function syncPlatformUI(platform){
   $('shortcutSummary').textContent = mac
     ? '按 ⌘⇧R 开始录音 · ⌘/ 查看全部 · ⌘, 打开 / 收起设置 · Esc 关掉当前弹层'
     : '按 Ctrl+Shift+R 开始录音 · Ctrl+/ 查看全部 · Ctrl+, 打开 / 收起设置 · Esc 关掉当前弹层';
+  if($('aboutPlatform')) $('aboutPlatform').textContent = platform === 'Windows' ? 'Windows' : mac ? 'macOS' : platform;
+  if($('recordShortcutButton') && !window.__TD_RECORD_SHORTCUT_SYNCED__){
+    $('recordShortcutButton').textContent = mac ? '⌘ ⇧ R' : 'Ctrl+Shift+R';
+  }
 }
 
 function syncRailVisibility(){
@@ -12163,6 +12167,7 @@ function recordShortcutLabel(){
   return `${primary}${recordStartShortcut.shift ? (hostPlatform === 'Darwin' ? ' ⇧' : '+Shift') : ''}${hostPlatform === 'Darwin' ? ' ' : '+'}${recordStartShortcut.key.toUpperCase()}`;
 }
 function syncRecordShortcutUI(){
+  window.__TD_RECORD_SHORTCUT_SYNCED__ = true;
   window.__TD_RECORD_SHORTCUT_CAPTURE__ = listeningForRecordShortcut;
   const label = recordShortcutLabel();
   $('recordShortcutButton').textContent = label;
@@ -16835,6 +16840,16 @@ $('findClose').onclick = dismissFind;
 // 录音态 ⌘F: 旧版壳的原生菜单脚本会在 document 捕获阶段把它当“不可用”吞掉, 这里在 window 捕获阶段先接住
 window.addEventListener('keydown', e=>{
   if(!e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+  if(String(e.key).toLowerCase() !== 'f' || !recordingFindAvailable()) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if(e.repeat) return;
+  if(findOpen()){ $('findInput').focus(); $('findInput').select(); }
+  else $('btnRecordingFind').click();
+}, true);
+// Windows 录音态 Ctrl+F: 同样在 window 捕获阶段接住, 防止焦点元素吞掉或触发 WebView2 原生查找条
+window.addEventListener('keydown', e=>{
+  if(hostPlatform !== 'Windows') return;
+  if(!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing || e.keyCode === 229) return;
   if(String(e.key).toLowerCase() !== 'f' || !recordingFindAvailable()) return;
   e.preventDefault(); e.stopImmediatePropagation();
   if(e.repeat) return;

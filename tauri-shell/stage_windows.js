@@ -14,6 +14,10 @@ const files = ['app.py', 'review_index.py', 'frontend_patch.py', 'index.html', '
 fs.mkdirSync(path.join(__dirname, 'dist'), { recursive: true });
 fs.writeFileSync(path.join(__dirname, 'dist', 'index.html'),
   '<!DOCTYPE html><html><head><meta charset="utf-8"><title>听道</title></head><body style="background:transparent"></body></html>', 'utf8');
+// 清理可能残留的旧版资源子目录（不提前删 ffmpeg/，由 stageFfmpeg 原子替换）。
+for (const stale of ['licenses', 'assets/demo', 'sounds', 'opencc']) {
+  fs.rmSync(path.join(destination, stale), { recursive: true, force: true });
+}
 fs.mkdirSync(path.join(destination, 'assets'), { recursive: true });
 fs.cpSync(path.join(root, 'licenses'), path.join(destination, 'licenses'), { recursive: true });
 fs.copyFileSync(path.join(root, 'assets', 'material-preview-lakeside.png'),

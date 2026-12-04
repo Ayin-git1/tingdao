@@ -13,11 +13,22 @@ import uuid
 from unittest.mock import patch
 
 
+def resolve_ffmpeg(name='ffmpeg'):
+    found = shutil.which(name)
+    if found:
+        return found
+    if platform.system() == 'Windows':
+        bundled = Path(__file__).resolve().parents[1] / 'tauri-shell' / 'program-windows' / 'ffmpeg' / f'{name}.exe'
+        if bundled.is_file():
+            return str(bundled)
+    return name
+
+
 def load_music(root):
-    tree = ast.parse(Path('app.py').read_text())
+    tree = ast.parse(Path('app.py').read_text(encoding='utf-8'))
     cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'MusicLibrary')
     ns = dict(Path=Path, threading=threading, json=json, os=os, uuid=uuid, shutil=shutil,
-              subprocess=subprocess, math=math, platform=platform, tempfile=tempfile, ffmpeg_path=lambda name='ffmpeg': shutil.which(name))
+              subprocess=subprocess, math=math, platform=platform, tempfile=tempfile, ffmpeg_path=resolve_ffmpeg)
     exec(compile(ast.Module(body=[cls], type_ignores=[]), 'app.py', 'exec'), ns)
     return ns['MusicLibrary'](root)
 
@@ -29,7 +40,7 @@ class MusicTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.library = load_music(self.root / 'data' / 'music')
         self.source = self.root / '歌曲.mp3'
-        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=220:duration=3',
+        subprocess.run([resolve_ffmpeg(), '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=220:duration=3',
                         '-metadata', 'title=月光', '-metadata', 'artist=测试作者', str(self.source)], check=True)
 
     def test_import_metadata_persistence_order_and_original_untouched(self):
@@ -52,15 +63,16 @@ class MusicTests(unittest.TestCase):
             with self.assertRaises(RuntimeError): self.library.save(bad)
 
     def test_cover_extraction_and_non_native_format_playback_copy(self):
+        ffmpeg = resolve_ffmpeg()
         cover = self.root / 'cover.jpg'
-        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=64x64', '-frames:v', '1', str(cover)], check=True)
+        subprocess.run([ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=64x64', '-frames:v', '1', str(cover)], check=True)
         tagged = self.root / 'cover.mp3'
-        subprocess.run(['ffmpeg', '-v', 'error', '-i', str(self.source), '-i', str(cover), '-map', '0:a', '-map', '1:v', '-c', 'copy', '-id3v2_version', '3', '-disposition:v', 'attached_pic', str(tagged)], check=True)
+        subprocess.run([ffmpeg, '-v', 'error', '-i', str(self.source), '-i', str(cover), '-map', '0:a', '-map', '1:v', '-c', 'copy', '-id3v2_version', '3', '-disposition:v', 'attached_pic', str(tagged)], check=True)
         result = self.library.import_files([str(tagged)])
         self.assertTrue(result['tracks'][0]['cover'])
         self.assertTrue(self.library.media(result['added'][0], 'cover').read_bytes().startswith(b'\xff\xd8'))
         flac = self.root / 'music.flac'
-        subprocess.run(['ffmpeg', '-v', 'error', '-i', str(self.source), str(flac)], check=True)
+        subprocess.run([ffmpeg, '-v', 'error', '-i', str(self.source), str(flac)], check=True)
         result = self.library.import_files([str(flac)])
         self.assertTrue(result['tracks'][-1]['file'].endswith('.m4a'))
         self.assertNotIn('original', result['tracks'][-1])
@@ -92,7 +104,7 @@ class MusicTests(unittest.TestCase):
         self.assertEqual(list(self.library.root.iterdir()), [])
 
     def test_follow_is_document_scoped_and_preserves_other_preferences(self):
-        tree = ast.parse(Path('app.py').read_text())
+        tree = ast.parse(Path('app.py').read_text(encoding='utf-8'))
         app = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'App')
         methods = [n for n in app.body if isinstance(n, ast.FunctionDef) and n.name in {'session_pref', '_read_pref'}]
         ns = dict(SESSIONS_DIR=self.root, PREF_FILE='.pref.json', json=json, uuid=uuid, os=os)

@@ -13,9 +13,10 @@ const soundFiles = [
 ];
 
 test('bundles ASCII-named notification sounds for source and Tauri runtimes', () => {
+  const bundleDir = process.platform === 'win32' ? 'program-windows' : 'program';
   for (const name of soundFiles) {
     const source = path.join(root, 'sounds', name);
-    const bundled = path.join(root, 'tauri-shell', 'program', 'sounds', name);
+    const bundled = path.join(root, 'tauri-shell', bundleDir, 'sounds', name);
     assert.ok(fs.existsSync(source), `missing source sound: ${name}`);
     assert.ok(fs.existsSync(bundled), `missing bundled sound: ${name}`);
     assert.deepEqual(fs.readFileSync(bundled), fs.readFileSync(source), `${name} must match`);

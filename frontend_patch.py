@@ -43,7 +43,8 @@ def verify_manifest(manifest, signature):
         result = subprocess.run([executable, '--verify-frontend-patch',
                                  str(root/'manifest'), str(root/'signature')],
                                 timeout=10, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL)
+                                stderr=subprocess.DEVNULL,
+                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         return result.returncode == 0
 
 
@@ -66,7 +67,10 @@ class FrontendPatches:
             try:
                 if os.name == 'nt':
                     import msvcrt
-                    lock.write(b'\0'); lock.flush(); lock.seek(0)
+                    lock.seek(0, os.SEEK_END)
+                    if lock.tell() == 0:
+                        lock.write(b'\0'); lock.flush()
+                    lock.seek(0)
                     msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
                 else:
                     import fcntl

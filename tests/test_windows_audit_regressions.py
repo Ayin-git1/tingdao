@@ -337,5 +337,71 @@ class WindowsAuditTests(unittest.TestCase):
         for name in ('numpy', 'sherpa_onnx', 'pyaudiowpatch'):
             self.assertIn(name, source)
 
+    def test_copy_markdown_file_on_windows_uses_env_var_and_preserves_macos(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sessions = root / 'sessions'
+            cache = root / 'cache'
+            sid = 'proj-1'
+            (sessions / sid).mkdir(parents=True)
+            recorded = []
+            def fake_run(cmd, **kw):
+                recorded.append((cmd, kw))
+                return SimpleNamespace(returncode=0, stderr='')
+            app = SimpleNamespace(load=lambda _sid: {'name': '项目 笔记（测试）'})
+            fn = load('copy_markdown_file', 'App', SESSIONS_DIR=sessions, CACHE_DIR=cache,
+                      os=os, shutil=shutil, subprocess=SimpleNamespace(run=fake_run))
+            with patch.object(platform, 'system', return_value='Windows'):
+                res = fn(app, sid, '# 标题')
+            self.assertTrue(res['ok'])
+            cmd, kw = recorded[-1]
+            self.assertIn('Set-Clipboard -LiteralPath $env:TINGDAO_CLIP_PATH', ' '.join(cmd))
+            self.assertTrue(kw['env']['TINGDAO_CLIP_PATH'].endswith('项目 笔记（测试）.md'))
+            self.assertEqual(kw['encoding'], 'utf-8')
+            with patch.object(platform, 'system', return_value='Darwin'):
+                fn(app, sid, '# 标题')
+            darwin_cmd, darwin_kw = recorded[-1]
+            self.assertEqual(darwin_cmd[0], 'osascript')
+            self.assertNotIn('env', darwin_kw)
+
+    def test_music_library_ffprobe_decodes_utf8(self):
+        cls = next(n for n in TREE.body if isinstance(n, ast.ClassDef) and n.name == 'MusicLibrary')
+        fn = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == 'import_files')
+        src = ast.unparse(fn)
+        self.assertIn("encoding='utf-8'", src)
+
+    def test_frontend_patch_windows_lock_and_no_console_verifier(self):
+        from frontend_patch import FrontendPatches, verify_manifest
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            builtin = root / 'index.html'
+            builtin.write_text('<html></html>', encoding='utf-8')
+            first = FrontendPatches(root / 'data', '3.1.10.4', builtin)
+            try:
+                second = FrontendPatches(root / 'data', '3.1.10.4', builtin)
+                if os.name == 'nt':
+                    self.assertIsNotNone(first._lock)
+                    self.assertIsNone(second._lock)
+                    lock_file = root / 'data' / '.frontend-patches' / '3.1.10.4' / 'lock'
+                    self.assertEqual(lock_file.stat().st_size, 1)
+                second.close()
+            finally:
+                first.close()
+            if os.name == 'nt':
+                third = FrontendPatches(root / 'data', '3.1.10.4', builtin)
+                try:
+                    lock_file = root / 'data' / '.frontend-patches' / '3.1.10.4' / 'lock'
+                    self.assertEqual(lock_file.stat().st_size, 1)
+                finally:
+                    third.close()
+        with patch.dict(os.environ, {'TINGDAO_PATCH_VERIFIER': 'dummy.exe'}):
+            with patch('frontend_patch.subprocess.run', return_value=SimpleNamespace(returncode=0)) as mocked:
+                self.assertTrue(verify_manifest(b'{}', b'x' * 64))
+                self.assertEqual(
+                    mocked.call_args.kwargs.get('creationflags'),
+                    getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+                )
+
 if __name__ == '__main__':
     unittest.main()
