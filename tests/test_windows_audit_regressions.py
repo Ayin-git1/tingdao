@@ -182,6 +182,7 @@ class WindowsAuditTests(unittest.TestCase):
                             clean_uploaded_transcript=lambda x:x, outline_transcript=lambda s:('body',{}),
                             OUTLINE_WINDOW_CHARS=25000, run_outline_windows=None,
                             chapter_digest=lambda o:('',0), merge_outline_chapters=None,
+                            outline_hierarchy_input=lambda o:'', apply_outline_hierarchy=lambda o,r:o,
                             parse_summary_outline=lambda *a:('',[{'t':0,'title':'title'}]), NOTE_FILE='note.md',
                             cloud_err_kind=lambda e:'error', cloud_err_text=lambda *a:'error')
                     app=SimpleNamespace(_ck=ck, _cancel=cancelled, stage=Mock(), tokens=Mock(), emit=Mock(), _write_md=Mock())
@@ -268,32 +269,41 @@ class WindowsAuditTests(unittest.TestCase):
                               state='recording', gen=1, total_samples=480000, lock=threading.RLock(), decode_lock=threading.RLock(),
                               _stop_ffmpeg_noblock=Mock(), _kill_ffmpeg_sync=Mock(), _drain_vad=Mock(),
                               _start_recorder=Mock(side_effect=RuntimeError('device busy') if restart_error else None),
+                              _sync_renamed_files=load('_sync_renamed_files', 'App', **ns),
                               emit=Mock(), status=lambda: {})
         return app, load('rename', 'App', **ns)
 
     @patch.object(platform, 'system', return_value='Windows')
-    def test_rename_collision_uses_suffix_and_resumes_capture(self, _platform):
+    def test_rename_collision_uses_suffix_and_keeps_dir_and_capture(self, _platform):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp); app, rename=self.make_live_app(root)
             (root / 'new-20261029-120000').mkdir()
+            orig_dir = app.session['dir']
             result = rename(app, 'new')
             self.assertEqual(result['name'], 'new（1）')
+            self.assertEqual(result['id'], orig_dir.name)
             self.assertEqual(app.session['name'], 'new（1）')
-            app._start_recorder.assert_called_once_with('system')
+            self.assertEqual(app.session['dir'], orig_dir)
+            app._stop_ffmpeg_noblock.assert_not_called()
+            app._start_recorder.assert_not_called()
+            self.assertTrue(orig_dir.is_dir())
             self.assertTrue((root / 'new-20261029-120000').is_dir())
 
     @patch.object(platform, 'system', return_value='Windows')
-    def test_failed_rename_recovers_capture_or_pauses(self, _platform):
-        for restart_error in (False, True):
-            with self.subTest(restart_error=restart_error), tempfile.TemporaryDirectory() as temp:
-                app, rename=self.make_live_app(Path(temp), restart_error)
-                with patch('os.rename', side_effect=PermissionError('busy')):
-                    with self.assertRaises((RuntimeError, OSError)):
-                        rename(app, 'new')
-                app._start_recorder.assert_called_once_with('system')
-                self.assertEqual(app.state, 'paused' if restart_error else 'recording')
-                self.assertEqual(app.session['name'], 'old')
-                app.emit.assert_called()
+    def test_live_rename_does_not_call_os_rename_or_interrupt_capture(self, _platform):
+        with tempfile.TemporaryDirectory() as temp:
+            app, rename=self.make_live_app(Path(temp))
+            orig_dir = app.session['dir']
+            with patch('os.rename', side_effect=AssertionError('os.rename should not be called')):
+                result = rename(app, 'new')
+            self.assertEqual(result['name'], 'new')
+            self.assertEqual(result['id'], orig_dir.name)
+            self.assertEqual(app.state, 'recording')
+            self.assertEqual(app.session['name'], 'new')
+            self.assertEqual(app.session['dir'], orig_dir)
+            app._stop_ffmpeg_noblock.assert_not_called()
+            app._start_recorder.assert_not_called()
+            app.emit.assert_called()
 
     def test_winrec_wait_timeout_releases_devices_once(self):
         cls=load('WinRec')

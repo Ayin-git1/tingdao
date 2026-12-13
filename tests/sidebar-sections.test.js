@@ -68,24 +68,17 @@ test('sectionize only returns named groups', () => {
   ]);
 });
 
-test('sidebar section headers expose distinct accessible SVG icons', () => {
-  const source = functionSource('function sidebarSectionIcon(');
-  const sidebarSectionIcon = Function(`${source}; return sidebarSectionIcon;`)();
-  const recentIcon = sidebarSectionIcon('recent');
-  const groupsIcon = sidebarSectionIcon('groups');
-
-  assert.match(recentIcon, /<svg[^>]+class="ui-icon sbsection-icon"/);
-  assert.match(recentIcon, /aria-hidden="true"/);
-  assert.match(recentIcon, /<circle/);
-  assert.match(groupsIcon, /<path/);
-  assert.equal((groupsIcon.match(/<circle/g) || []).length, 3);
-  assert.notEqual(recentIcon, groupsIcon);
+test('sidebar section headers omit leading icons and use slightly larger font size', () => {
+  assert.doesNotMatch(html, /function sidebarSectionIcon\(/);
+  assert.doesNotMatch(html, /sbsection-icon/);
+  const headStyle = html.match(/\.sbsection-head\{[\s\S]*?\}/)?.[0] || '';
+  assert.match(headStyle, /font-size:var\(--fs-ctl\)/);
 });
 
 test('recent and group sections are rendered inside the existing history list', () => {
   assert.match(html, /const recent = sidebarTab === 'favorites' \? items : sidebarRecentItems\(items\)/);
-  assert.match(html, /sidebarSectionIcon\('recent'\)/);
-  assert.match(html, /sidebarSectionIcon\('groups'\)/);
+  assert.match(html, /rh\.innerHTML = `<span class="sbsection-name">最近<\/span>/);
+  assert.match(html, /gh\.innerHTML = `<span class="sbsection-name">我的分组<\/span>/);
   assert.match(html, /recent\.forEach\(it=>recentItems\.appendChild\(mkHistItem\(it, '', 'recent',\s*\n?\s*sidebarItemIsActive/);
   assert.match(html, /for\(const it of sec\.items\) gi\.appendChild\(mkHistItem\(it, '', 'group',\s*\n?\s*sidebarItemIsActive/);
   assert.match(html, /function sectionize\(items, includeEmpty=true\)[\s\S]*?sidebarGroupItems\(items, groupMeta\)/);

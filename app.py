@@ -41,11 +41,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs, unquote, quote
 from frontend_patch import FrontendPatches
+import thought_chain
 
 import numpy as np
 import sherpa_onnx
 
-APP_VERSION = "3.1.10.4"
+APP_VERSION = "3.2.0"
 
 # Finder/Dock 启动的 GUI 进程 PATH 不含 homebrew, 主动补齐(ffmpeg/SwitchAudioSource 所在)
 if platform.system() == "Darwin":
@@ -963,10 +964,13 @@ def cloud_cfg():
         "note_model": (s.get("cloud_note_model") or s.get("cloud_model") or "").strip(),
         # 摘要与目录共用专用模型; 留空则回退到后处理模型(cloud_model)
         "summary_model": (s.get("cloud_summary_model") or s.get("cloud_model") or "").strip(),
+        # 实时思维链专用模型; 留空则回退到摘要模型 -> 后处理模型
+        "chain_model": (s.get("cloud_chain_model") or s.get("cloud_summary_model") or s.get("cloud_model") or "").strip(),
         # 「深度思考」开关(默认开=提精度); 关掉才对该模型发关思考参数(且需它支持)
         "chat_think": bool(s.get("cloud_chat_think", True)),
         "note_think": bool(s.get("cloud_note_think", True)),
         "summary_think": bool(s.get("cloud_summary_think", True)),
+        "chain_think": bool(s.get("cloud_chain_think", False)),
         "summary_prompt": (s.get("cloud_summary_prompt") or "").strip(),
         # 长文稿按约 1 小时一段顺序生成目录; 默认关=整篇一次生成
         "summary_windows": bool(s.get("cloud_summary_windows", False)),
@@ -1188,6 +1192,7 @@ PREF_FILE = ".pref.json"
 # 复习打卡板：按课件保存入板条目、排期状态和每日打卡记录；与 session.json 分开存，评分不重写文稿。
 REVIEW_FILE = ".review.json"
 REVIEW_MAX_BYTES = 2 * 1024 * 1024
+THOUGHT_CHAIN_FILE = thought_chain.THOUGHT_CHAIN_FILE
 NOTE_TPL_SEED = [
     {"id": "detailed", "name": "详细总结",
      "prompt": "将知识串联，梳理逻辑后详细总结，不遗漏任何细节。根据内容情况使用表格，用于复盘、复习，"
@@ -2138,6 +2143,67 @@ def merge_outline_chapters(outline, reply):
         if item["level"] == 1:
             k += 1
         out.append(dict(item, level=min(3, item["level"] + 1)) if k in fold else item)
+    return out
+
+
+def outline_hierarchy_input(outline):
+    """把已生成的目录整理成带编号和缩进的结构稿，供云端二次复核层级。"""
+    lines = []
+    for i, item in enumerate(outline, 1):
+        lv = min(3, max(1, int(item.get("level", 1))))
+        lines.append(f"{'  ' * (lv - 1)}[{i}] H{lv} {item['title']}")
+    return "\n".join(lines)
+
+
+def apply_outline_hierarchy(outline, reply):
+    """按云端二次验证的回复重写目录层级，严格保留原有时间、顺序、标题与条数。"""
+    if not outline:
+        return outline
+    raw = (reply or "").strip()
+    wraps = re.findall(r"<outline>\s*(.*?)\s*</outline>", raw, re.I | re.S)
+    body = wraps[-1] if wraps else raw
+    item_re = re.compile(
+        r"^\s*(?P<pre>#{1,4})?\s*[`*]*\[(\d{1,5})\][`*]*\s*(?:[:：|]\s*)?"
+        r"(?:[`*]*(?:[HL]([1-4])|(?P<post>#{1,4})|(?:第)?([一二三四1234])级)[`*]*"
+        r"(?=$|\s|[:：|]))?"
+    )
+    levels = {}
+    for line in body.splitlines():
+        line = re.sub(r"^\s*\|\s*|\s*\|\s*$", "", line.rstrip(" `"))
+        line = re.sub(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)", "", line)
+        m = item_re.match(line)
+        if not m:
+            continue
+        pre_md, idx_s, hl_lv, post_md, cn_lv = (
+            m.group("pre"), m.group(2), m.group(3), m.group("post"), m.group(5)
+        )
+        idx = int(idx_s)
+        if not (1 <= idx <= len(outline)):
+            continue
+        md_lv = post_md or pre_md
+        if hl_lv:
+            lv = int(hl_lv)
+        elif cn_lv:
+            lv = "一二三四".index(cn_lv) + 1 if cn_lv in "一二三四" else int(cn_lv)
+        elif md_lv:
+            lv = len(md_lv)
+        else:
+            continue
+        levels[idx] = min(3, max(1, lv))
+    if not levels:
+        return outline
+    out, has_l1, has_l2 = [], False, False
+    for idx, item in enumerate(outline, 1):
+        lv = min(3, max(1, levels.get(idx, int(item.get("level", 1)))))
+        if not has_l1:
+            lv = 1
+        elif lv == 3 and not has_l2:
+            lv = 2
+        if lv == 1:
+            has_l1, has_l2 = True, False
+        elif lv == 2:
+            has_l2 = True
+        out.append(dict(item, level=lv))
     return out
 
 
@@ -3211,6 +3277,8 @@ def _bundle_supported_file(relative):
     if len(parts) == 1:
         return (relative in {"session.json", "transcript.md", NOTE_FILE, PREF_FILE} or
                 (not relative.startswith(".") and Path(relative).suffix.lower() in NOTE_BUNDLE_AUDIO_SUFFIXES))
+    if len(parts) == 2 and parts[0] == "minutes" and parts[1] == "minutes.json":
+        return True
     return (len(parts) == 2 and parts[0] == NOTE_IMAGE_DIR and
             Path(parts[1]).suffix.lower() in NOTE_IMAGE_MIMES)
 
@@ -3578,6 +3646,9 @@ class App:
     def __init__(self):
         self.lock = threading.RLock()
         self.note_bundle_lock = threading.Lock()
+        self._chain_file_lock = threading.Lock()
+        self._chain = None
+        self._utt_seq = 0
         self.export_progress = None
         self.decode_lock = threading.RLock()  # VAD/推理串行，独立于状态锁
         self.capture_lock = threading.RLock()  # PCM 读写不能被识别/VAD 占住
@@ -3877,6 +3948,8 @@ class App:
                 "cloudAsr": (cloud_cfg()["asr_model"] or cloud_cfg()["model"]),
                 "cloudProvider": cloud_cfg()["provider"],
                 "level": round(self.level if self.state == "recording" else 0.0, 4),
+                "thoughtChainActive": bool(getattr(self, "_chain", None) and self._chain.is_active()),
+                "thoughtChainNodes": len((self._chain.snapshot().get("nodes") or [])) if getattr(self, "_chain", None) else 0,
             }
 
     # ---------- 会话 ----------
@@ -3924,6 +3997,9 @@ class App:
             self.vad_lang = lang
             ENGINE.new_vad()
             self._vad_t0 = self.total_samples
+            init_chain = getattr(self, "_init_thought_chain", None)
+            if callable(init_chain):
+                init_chain(self.session)
             self._start_recorder(mode)
             self.state = "recording"
             self.emit(type="status", **self.status())
@@ -4252,12 +4328,16 @@ class App:
             text = ENGINE.recognize(blk, lang)
         except Exception:
             return
+        chain = None
         with self.lock:
             if self.session is not session or self.gen != generation:
                 return
             if text:
                 self.emit(type="chunk", t=round(t0 / SR, 2), text=text)
+                chain = getattr(self, "_chain", None)
             self._chunk_t0 += CHUNK
+        if text and chain is not None and hasattr(chain, "notify_speech_activity"):
+            chain.notify_speech_activity(text, t=round(t0 / SR, 2), d=CHUNK)
 
     def _decode_seg(self, seg, session, generation):
         with self.lock:
@@ -4268,6 +4348,10 @@ class App:
         text = ENGINE.recognize(seg.samples, lang)
         item = {"t": round((vad_t0 + seg.start) / SR, 2),
                 "d": round(len(seg.samples) / SR, 2), "text": text}
+        hook = getattr(self, "_on_live_utterance", None)
+        if text and callable(hook):
+            # 实时纪要独立消费与纠偏，不回写原始转录文稿 item["text"]，避免污染转录正文
+            hook(session, generation, item)
         with self.lock:
             if self.session is not session or self.gen != generation:
                 return
@@ -4341,7 +4425,10 @@ class App:
             self._chunk_t0 = self.total_samples  # 流式块时间轴与暂停点对齐
             self.gen += 1
             self.state = "paused"
+            chain = getattr(self, "_chain", None)
             self.emit(type="status", **self.status())
+        if chain is not None and hasattr(chain, "set_recording_paused"):
+            chain.set_recording_paused(True)
         if platform.system() != "Windows" and self.session["mode"] not in ("mix", "system"):
             switch_output(output_restore())   # SCK 方案不切系统输出, 无需恢复
         return {"ok": True}
@@ -4354,7 +4441,10 @@ class App:
             self.gen += 1
             self._start_recorder(mode)
             self.state = "recording"
+            chain = getattr(self, "_chain", None)
             self.emit(type="status", **self.status())
+        if chain is not None and hasattr(chain, "set_recording_paused"):
+            chain.set_recording_paused(False)
         return {"ok": True}
 
     def switch_mode(self, mode):
@@ -4453,6 +4543,8 @@ class App:
         # 停录后的处理严格按模式走一条, 绝不双跑:
         # single→本地 Whisper | cloud→只发事件让前端弹窗问,
         # 用户点确认才会上传(POST /api/cloud_transcribe), 不点就停在实时字幕稿。
+        # 先广播 cloud_confirm / 入队后台任务，再收尾实时思维链，避免思维链
+        # 阻塞等待模型响应导致「上传录音并转写？」弹窗延迟弹出。
         d = session["dir"]
         lang = session["lang"]
         if d and ((d / "audio.m4a").exists() or (d / "audio.wav").exists()):
@@ -4480,6 +4572,9 @@ class App:
                 self._job_begin(d.name, "refine", state="wait")
                 self._enqueue(d.name, "local",
                               lambda d=d, lang=lang: self._refinish_whisper(d, lang))
+        stop_chain = getattr(self, "_stop_thought_chain", None)
+        if callable(stop_chain):
+            stop_chain(session)
 
     def _kill_ffmpeg_sync(self):
         """等待 ffmpeg/reader 真正退出并关文件(无锁调用, 允许较长时间)"""
@@ -5389,6 +5484,9 @@ class App:
                           encoding="utf-8")
             self._write_md(d, meta, f"云端转写 {time.time()-t0:.0f}s")
             self._cleanup_recording_audio(d, meta)
+            align_chain = getattr(self, "_align_thought_chain_safe", None)
+            if callable(align_chain):
+                align_chain(d, meta["segments"])
             if emit_end:
                 self.emit(type="refinish", id=d.name, kind="cloud")
             print(f"[cloud-asr] 完成: {d.name}（{len(meta['segments'])} 段）", flush=True)
@@ -5696,6 +5794,9 @@ class App:
             sj.write_text(json.dumps(meta, ensure_ascii=False, indent=1),
                           encoding="utf-8")
             self._write_md(d, meta, f"云端精修 {cfg['model']}")
+            align_chain = getattr(self, "_align_thought_chain_safe", None)
+            if callable(align_chain):
+                align_chain(d, meta["segments"])
             self.emit(type="refinish", id=d.name, kind="cloud")
             print(f"[cloud] 完成: {d.name}（{len(refined)} 段）", flush=True)
         except Cancelled:
@@ -5870,6 +5971,49 @@ class App:
                 except Exception as e:
                     # 整理只是锦上添花: 失败就用原目录，不让整次摘要白跑
                     print(f"[summary] 大章整理失败，保留原目录: {e}", flush=True)
+            if len(outline) >= 2:
+                # 静默二次层级检查: 不切 UI stage，把已生成的目录再交给云端通读一遍，
+                # 修正 H1/H2/H3 分配偏高、偏低或错挂（如并列项落到前一项下一级），统一以第二次结果为准。
+                review_instr = (
+                    "任务：重新检查下面这份目录的结构，找出 H1、H2、H3 层级分配不合理或嵌套错误的地方并修正。\n"
+                    "输入每行格式为「[编号] 层级 标题」，缩进表示当前归属关系。\n"
+                    "检查与修正原则：\n"
+                    "1. 通读整份目录，判断每条是独立大章（H1）、章内节点（H2）还是节点下的细节（H3），"
+                    "修正所有层级偏高、偏低或错挂的条目。\n"
+                    "2. 并列或同类的内容应放在同一层级，不要把后面的并列项错误归到前一项的下一级；"
+                    "属于上一条内部展开或补充的，才放在它的下一级。\n"
+                    "3. 第一条必须是 H1，不能跳级（H1 下不能直接跟 H3），禁止使用 H4。\n"
+                    "4. 保留全部条目并按原编号顺序输出，不要删减、合并、增补，不要改动 [编号] 和标题文字，"
+                    "只修改 H1/H2/H3；层级已经合理的地方保持不变。\n"
+                    "格式要求（必须严格遵守，否则软件无法识别）：\n"
+                    "- 只输出 <outline> 与 </outline> 包裹的目录行，禁止输出解释、分析、前言、结语或 Markdown 代码块（不要加 ```）。\n"
+                    "- 每行必须严格写成「[编号] H1 标题」「[编号] H2 标题」或「[编号] H3 标题」："
+                    "使用半角方括号 [数字]，保留 H1/H2/H3 前缀，不得省略或改写成一级/二级/# 标题/列表符号/表格。\n"
+                    "示例：\n<outline>\n[1] H1 主题甲\n[2] H2 要点一\n"
+                    "[3] H1 主题乙\n[4] H2 要点一\n[5] H3 补充细节\n</outline>"
+                    + prompt_extra)
+                review_user = (
+                    outline_hierarchy_input(outline)
+                    + f"\n\n（共 {len(outline)} 条。请只输出 <outline>...</outline> 包裹的完整目录，"
+                      "每行严格按「[编号] H1/H2/H3 标题」顺序输出全部条目，不要加代码块、项目符号或任何说明文字。）"
+                )
+                try:
+                    raw["review"] = (cloud_chat(scfg, [
+                        {"role": "system", "content": review_instr},
+                        {"role": "user", "content": review_user}],
+                        temperature=0, retries=1, think_off=think_off,
+                        on_tokens=on_tokens) or "").strip()
+                    self._ck(d.name)()
+                    reviewed = apply_outline_hierarchy(outline, raw["review"])
+                    changed = sum(1 for a, b in zip(outline, reviewed) if a["level"] != b["level"])
+                    print(f"[summary] 目录层级二次验证: {len(outline)} 条，调整 {changed} 条"
+                          + ("（未拿到有效层级，保留原样）" if reviewed is outline else ""),
+                          flush=True)
+                    outline = reviewed
+                except Cancelled:
+                    raise
+                except Exception as e:
+                    print(f"[summary] 目录层级二次验证失败，保留原目录: {e}", flush=True)
             # 原始回复落盘: 拼接/解析/合并再出错时可以直接重拼，不用再花一遍钱重跑
             try:
                 (d / "outline_raw.json").write_text(json.dumps(
@@ -6051,6 +6195,9 @@ class App:
                                encoding="utf-8")
             self._write_md(d, meta, self._md_tag(d, meta))
             self._cleanup_recording_audio(d, meta)
+            align_chain = getattr(self, "_align_thought_chain_safe", None)
+            if callable(align_chain):
+                align_chain(d, meta["segments"])
             if post_flow:
                 # 本地转完只把文字送云端润色: 终态由后处理那一步统一广播
                 cfgp = self.cloud_cfg_full()
@@ -6584,8 +6731,33 @@ class App:
         self._write_md(d, meta, self._md_tag(d, meta))
         return {"ok": True, "t": hit["t"], "old": old, "text": new, "ed": hit.get("ed")}
 
-    def rename(self, name, sid=None):
+    @staticmethod
+    def _sync_renamed_files(d, name):
+        """原地同步 session.json 与 transcript.md 的标题，不改动目录路径。"""
         import os as _os
+        sj = d / "session.json"
+        if sj.is_file():
+            try:
+                meta = json.loads(sj.read_text(encoding="utf-8"))
+                meta["name"] = name
+                tmp = d / f".session.json.rename.{_os.getpid()}.tmp"
+                tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+                _os.replace(tmp, sj)
+            except Exception:
+                pass
+        md = d / "transcript.md"
+        if md.is_file():
+            try:
+                lines = md.read_text(encoding="utf-8").splitlines(keepends=True)
+                if lines and lines[0].startswith("#"):
+                    lines[0] = f"# {name}\n"
+                    tmp = d / f".transcript.md.rename.{_os.getpid()}.tmp"
+                    tmp.write_text("".join(lines), encoding="utf-8")
+                    _os.replace(tmp, md)
+            except Exception:
+                pass
+
+    def rename(self, name, sid=None):
         if sid and (sid in (".", "..") or "/" in sid or "\\" in sid):
             raise RuntimeError("非法路径")
         name = safe_title(name)
@@ -6599,91 +6771,24 @@ class App:
             raise RuntimeError("不支持符号链接项目")
         is_live = (cur_dir is not None) and (target == cur_dir) and (self.state != "idle")
         if not is_live:
-            # 查看旧项目改名: 只改磁盘, 不动录音
+            # 历史项目/正在后台处理中的项目: 原地更新元数据，不改目录名，避免正在进行的任务落盘找不到路径
             with self.lock:
                 return self._rename_on_disk(target, name)
-        # ---- 录音中改名(原逻辑) ----
+        # 录音/暂停中改名: 仅更新显示名与已落盘元数据，不中断录音进程、不移动目录
         with self.lock:
             if self.state == "stopping":
                 raise RuntimeError("项目正在保存，请保存完成后再改名")
             name = unique_session_name(target.parent, name, target)
             if name == self.session["name"]:
-                return {"ok": True, "name": name}
-            s = self.session
-            session, generation = s, self.gen
-            if platform.system() == "Windows":
-                new_dir = s["dir"].parent / f"{name}-{s['stamp']}"
-                if new_dir.exists():
-                    raise RuntimeError("同名会话已存在")
-            was_rec = self.state == "recording"
-            if was_rec:
-                self._stop_ffmpeg_noblock()
-        if was_rec:
-            self._kill_ffmpeg_sync()
-            with self.decode_lock:
-                self._drain_vad(session, generation)
-        with self.lock:
-            if self.state == "stopping":
-                raise RuntimeError("项目正在保存，请保存完成后再改名")
-            if was_rec:
-                ENGINE.new_vad()
-                self._vad_t0 = self.total_samples
-            s = self.session
-            new_dir = s["dir"].parent / f"{name}-{s['stamp']}"
-            try:
-                if new_dir.exists():
-                    raise RuntimeError("同名会话已存在")
-                _os.rename(s["dir"], new_dir)
-            except Exception:
-                if platform.system() == "Windows" and was_rec:
-                    try:
-                        self._start_recorder(s["mode"])
-                    except Exception:
-                        self.state = "paused"
-                    self.emit(type="status", **self.status())
-                raise
-            s["name"], s["dir"] = name, new_dir
+                return {"ok": True, "name": name, "id": target.name}
+            self.session["name"] = name
+            self._sync_renamed_files(target, name)
             self.emit(type="status", **self.status())
-            if was_rec:
-                try:
-                    self._start_recorder(s["mode"])
-                except Exception:
-                    if platform.system() == "Windows":
-                        self.state = "paused"
-                        self.emit(type="status", **self.status())
-                    raise
-                self.state = "recording"
-        return {"ok": True, "name": name}
+        return {"ok": True, "name": name, "id": target.name}
 
     def _rename_on_disk(self, d, name):
-        import os as _os
         name = unique_session_name(SESSIONS_DIR, name, d)
-        match = re.search(r'-(\d{8}-\d{6}(?:-[\w]+)?)$', d.name)
-        stamp = match.group(1) if match else ""
-        new_dir = d.parent / (f"{name}-{stamp}" if stamp else name)
-        n = 1
-        while new_dir.exists() and new_dir != d:
-            name = unique_session_name(SESSIONS_DIR, f"{name}（{n}）", d)
-            new_dir = d.parent / (f"{name}-{stamp}" if stamp else name)
-            n += 1
-        if new_dir != d:
-            _os.rename(d, new_dir)
-            d = new_dir
-        # 同步 session.json 与 transcript.md 标题
-        sj = d / "session.json"
-        if sj.exists():
-            try:
-                meta = json.loads(sj.read_text(encoding="utf-8"))
-                meta["name"] = name
-                sj.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
-            except Exception:
-                pass
-        md = d / "transcript.md"
-        if md.exists():
-            lines = md.read_text(encoding="utf-8").splitlines(keepends=True)
-            if lines and lines[0].startswith("#"):
-                lines[0] = f"# {name}\n"
-                md.write_text("".join(lines), encoding="utf-8")
+        self._sync_renamed_files(d, name)
         return {"ok": True, "name": name, "id": d.name}
 
     # ---------- 历史 ----------
@@ -6909,6 +7014,9 @@ class App:
             meta["last_pos"] = pref.get("last_pos", 0)
             meta["music_follow"] = pref.get("music_follow") is True
             meta["review"] = self._read_review(d)
+            read_tc = getattr(self, "_read_thought_chain", None)
+            if callable(read_tc):
+                meta["thoughtChain"] = read_tc(d)
             return meta
         # 旧版兼容: 解析 md
         md = (d / "transcript.md").read_text(encoding="utf-8")
@@ -6920,6 +7028,7 @@ class App:
         name = re.match(r"^# (.+)$", md, re.M)
         nf = d / NOTE_FILE
         pref = self._read_pref(d)
+        read_tc = getattr(self, "_read_thought_chain", None)
         return {"id": sid, "name": self._clean_title(name.group(1) if name else sid),
                 "started": time.strftime("%Y-%m-%d %H:%M", time.localtime(d.stat().st_mtime)),
                 "segments": segs, "notes": [], "audioUrl": None, "duration": 0,
@@ -6927,6 +7036,7 @@ class App:
                 "noteText": nf.read_text(encoding="utf-8") if nf.is_file() else "",
                 "play_rate": pref.get("play_rate"), "last_pos": pref.get("last_pos", 0),
                 "music_follow": pref.get("music_follow") is True,
+                "thoughtChain": read_tc(d) if callable(read_tc) else None,
                 "lang": "", "mode": "", "legacy": True}
 
     @staticmethod
@@ -7026,6 +7136,315 @@ class App:
             if changed:
                 sj.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
         return {"ok": True, "ids": ids}
+
+    # ---------- 实时思维链 ----------
+    @staticmethod
+    def _validate_sid(sid):
+        if not sid or not isinstance(sid, str) or sid in (".", "..") or "/" in sid or "\\" in sid:
+            raise RuntimeError("非法路径")
+        d = SESSIONS_DIR / sid
+        if not d.is_dir():
+            raise RuntimeError("项目不存在")
+        return d
+
+    @staticmethod
+    def _read_thought_chain(d):
+        return thought_chain.read_thought_chain(d)
+
+    def _chain_chat_fn(self, cfg, messages):
+        c2 = dict(cfg or {})
+        c2["model"] = c2.get("chain_model") or c2.get("summary_model") or c2.get("model") or ""
+        think_off = cloud_think_off_for(c2.get("provider"), c2.get("model"),
+                                        c2.get("chain_think", False))
+        return cloud_chat(c2, messages, temperature=0.2, max_tokens=1024, timeout=45, retries=1,
+                          backoff=1.5, think_off=think_off)
+
+    def _init_thought_chain(self, session):
+        self._utt_seq = 0
+        saved_mode = thought_chain.normalize_mode(load_settings().get("thought_chain_mode"))
+        self._chain = thought_chain.ThoughtChainRuntime(
+            session_id=session["dir"].name,
+            session_dir=session["dir"],
+            chat_fn=self._chain_chat_fn,
+            hotwords_fn=load_hotwords,
+            emit_fn=self.emit,
+            cfg_fn=cloud_cfg,
+            mode=saved_mode,
+            class_style_fn=lambda: load_settings().get("thought_chain_class_style"),
+        )
+
+    def _on_live_utterance(self, session, generation, item):
+        with self.lock:
+            if self.session is not session or self.gen != generation:
+                return item["text"], []
+            self._utt_seq += 1
+            uid = f"u{self._utt_seq}"
+            item["uid"] = uid
+            chain = self._chain
+        if chain is None:
+            return item["text"], []
+        return chain.push_utterance(uid, item["t"], item["d"], item["text"])
+
+    def _stop_thought_chain(self, session):
+        with self.lock:
+            chain = self._chain
+            if chain is None or chain.session_dir != session.get("dir"):
+                return
+            self._chain = None
+        if not chain.has_content():
+            return
+        snap = chain.stop(flush=True)
+        d = session["dir"]
+        if snap.get("nodes"):
+            def _bg_outline():
+                cfg = cloud_cfg()
+                chat_fn = self._chain_chat_fn if (cfg.get("enable") and cfg.get("chain_model")) else None
+                with self._chain_file_lock:
+                    cur = thought_chain.read_thought_chain(d)
+                    if not cur or not cur.get("nodes"):
+                        return
+                    thought_chain.build_three_level_outline(cur, chat_fn=chat_fn, cfg=cfg)
+                    thought_chain.write_thought_chain(d, cur)
+                self.emit(type="chain_outline", id=d.name,
+                          sessionSummary=cur.get("sessionSummary", ""),
+                          outline=cur.get("outline", []))
+            threading.Thread(target=_bg_outline, daemon=True).start()
+
+    def _align_thought_chain_safe(self, d, segments):
+        with self._chain_file_lock:
+            tc = thought_chain.read_thought_chain(d)
+            if tc is None:
+                return 0
+            updated, cnt = thought_chain.align_chain_to_segments(tc, segments)
+            thought_chain.write_thought_chain(d, updated)
+        if cnt:
+            self.emit(type="chain_aligned", id=d.name, count=cnt)
+        return cnt
+
+    def _live_chain_for(self, sid=None):
+        with self.lock:
+            if self._chain is not None and self.state != "idle":
+                if not sid or sid == self._chain.session_id:
+                    return self._chain
+        return None
+
+    def thought_chain_live(self):
+        with self.lock:
+            chain = self._chain
+            state = self.state
+        if chain is not None and state != "idle":
+            return chain.snapshot()
+        return thought_chain.empty_chain_state()
+
+    def thought_chain_get(self, sid):
+        live = self._live_chain_for(sid)
+        if live is not None:
+            return live.snapshot()
+        d = self._validate_sid(sid)
+        return thought_chain.read_thought_chain(d) or thought_chain.empty_chain_state()
+
+    def thought_chain_start(self, backfill_secs=60.0, mode=None):
+        cfg = cloud_cfg()
+        if not cfg.get("enable") or not (cfg.get("chain_model") or cfg.get("model")):
+            raise RuntimeError("请先在「设置 → 云端服务」中配置接口地址、API Key 和思维链模型")
+        target_mode = thought_chain.normalize_mode(mode) if mode else None
+        if target_mode:
+            save_setting("thought_chain_mode", target_mode)
+        with self.lock:
+            if self.state not in ("recording", "paused") or not self.session:
+                raise RuntimeError("只能在录音过程中开启实时思维链")
+            if self._chain is None:
+                self._init_thought_chain(self.session)
+            chain = self._chain
+            is_paused = self.state == "paused"
+        if is_paused and hasattr(chain, "set_recording_paused"):
+            chain.set_recording_paused(True)
+        try:
+            backfill = max(0.0, float(backfill_secs if backfill_secs is not None else 60.0))
+        except (TypeError, ValueError):
+            backfill = 60.0
+        snap = chain.start(backfill_secs=backfill, mode=target_mode)
+        return {"ok": True, "chain": snap}
+
+    def thought_chain_set_mode(self, mode):
+        target = thought_chain.normalize_mode(mode)
+        save_setting("thought_chain_mode", target)
+        with self.lock:
+            chain = self._chain
+        if chain is not None:
+            snap = chain.set_mode(target)
+            return {"ok": True, "mode": target, "chain": snap}
+        return {"ok": True, "mode": target, "chain": thought_chain.empty_chain_state(mode=target)}
+
+    def thought_chain_stop(self):
+        with self.lock:
+            chain = self._chain
+        if chain is None:
+            return {"ok": True, "chain": thought_chain.empty_chain_state()}
+        snap = chain.stop(flush=True)
+        return {"ok": True, "chain": snap}
+
+    def thought_chain_flag(self, text, t=None):
+        with self.lock:
+            if self.state not in ("recording", "paused") or not self.session:
+                raise RuntimeError("只能在录音过程中插旗")
+            if self._chain is None:
+                self._init_thought_chain(self.session)
+            chain = self._chain
+            elapsed = self.total_samples / SR
+        ts = elapsed if t is None else float(t)
+        if ts < 0 or ts > elapsed + 2.0:
+            raise RuntimeError("插旗时间超出录音范围")
+        res = chain.add_flag(text, t=ts)
+        return {"ok": True, **res}
+
+    def thought_chain_mark(self, sid=None, node_id=None, starred=None,
+                           confused=None, unread=None, mark_all_read=False):
+        live = self._live_chain_for(sid)
+        if live is not None:
+            return live.mark_node(node_id=node_id, starred=starred, confused=confused,
+                                  unread=unread, mark_all_read=mark_all_read)
+        d = self._validate_sid(sid)
+        with self._chain_file_lock:
+            tc = thought_chain.read_thought_chain(d)
+            if tc is None:
+                raise RuntimeError("该项目暂无思维链记录")
+            if mark_all_read:
+                for node in tc.get("nodes") or []:
+                    node["unread"] = False
+                thought_chain.write_thought_chain(d, tc)
+                return {"ok": True, "nodes": tc["nodes"]}
+            target = next((n for n in (tc.get("nodes") or []) if n.get("id") == node_id), None)
+            if target is None:
+                raise RuntimeError("未找到目标思维链节点")
+            if starred is not None:
+                target["starred"] = bool(starred)
+            if confused is not None:
+                target["confused"] = bool(confused)
+            if unread is not None:
+                target["unread"] = bool(unread)
+            thought_chain.write_thought_chain(d, tc)
+            return {"ok": True, "node": target}
+
+    def thought_chain_revert_correction(self, sid, correction_id, revert=True):
+        live = self._live_chain_for(sid)
+        if live is not None:
+            with live._lock:
+                corr = thought_chain.revert_correction(live.data, correction_id, revert=revert)
+                live._persist_locked()
+                snap = copy.deepcopy(live.data)
+            self.emit(type="chain_correction_reverted", id=live.session_id,
+                      correctionId=correction_id, reverted=corr["reverted"])
+            return {"ok": True, "correction": corr, "chain": snap}
+        d = self._validate_sid(sid)
+        with self._chain_file_lock:
+            tc = thought_chain.read_thought_chain(d)
+            if tc is None:
+                raise RuntimeError("该项目暂无思维链记录")
+            corr = thought_chain.revert_correction(tc, correction_id, revert=revert)
+            thought_chain.write_thought_chain(d, tc)
+        self.emit(type="chain_correction_reverted", id=d.name,
+                  correctionId=correction_id, reverted=corr["reverted"])
+        return {"ok": True, "correction": corr, "chain": tc}
+
+    def thought_chain_update_correction(self, sid, correction_id, fixed):
+        live = self._live_chain_for(sid)
+        if live is not None:
+            with live._lock:
+                corr = thought_chain.update_correction(live.data, correction_id, fixed)
+                live._persist_locked()
+                snap = copy.deepcopy(live.data)
+            self.emit(type="chain_correction_updated", id=live.session_id,
+                      correctionId=correction_id, fixed=corr["fixed"])
+            return {"ok": True, "correction": corr, "chain": snap}
+        d = self._validate_sid(sid)
+        with self._chain_file_lock:
+            tc = thought_chain.read_thought_chain(d)
+            if tc is None:
+                raise RuntimeError("该项目暂无思维链记录")
+            corr = thought_chain.update_correction(tc, correction_id, fixed)
+            thought_chain.write_thought_chain(d, tc)
+        self.emit(type="chain_correction_updated", id=d.name,
+                  correctionId=correction_id, fixed=corr["fixed"])
+        return {"ok": True, "correction": corr, "chain": tc}
+
+    def thought_chain_sync_hotwords(self, sid=None, words=None, correction_ids=None):
+        cids = set(correction_ids or [])
+        to_add = [str(w).strip() for w in (words or []) if str(w).strip()]
+        live = self._live_chain_for(sid)
+        if live is not None:
+            with live._lock:
+                for c in live.data.get("corrections") or []:
+                    if c.get("id") in cids and not c.get("reverted"):
+                        to_add.append(c["fixed"])
+                res = thought_chain.sync_hotwords_to_templates(
+                    to_add, load_templates, save_templates, HOTWORDS_FILE)
+                synced_set = set(res["words"])
+                for c in live.data.get("corrections") or []:
+                    if c.get("id") in cids or c.get("fixed") in synced_set:
+                        c["syncedHotword"] = True
+                live._persist_locked()
+            return {"ok": True, **res}
+
+        if sid:
+            d = self._validate_sid(sid)
+            with self._chain_file_lock:
+                tc = thought_chain.read_thought_chain(d)
+                if tc is not None:
+                    for c in tc.get("corrections") or []:
+                        if c.get("id") in cids and not c.get("reverted"):
+                            to_add.append(c["fixed"])
+                    res = thought_chain.sync_hotwords_to_templates(
+                        to_add, load_templates, save_templates, HOTWORDS_FILE)
+                    synced_set = set(res["words"])
+                    for c in tc.get("corrections") or []:
+                        if c.get("id") in cids or c.get("fixed") in synced_set:
+                            c["syncedHotword"] = True
+                    thought_chain.write_thought_chain(d, tc)
+                    return {"ok": True, **res}
+        res = thought_chain.sync_hotwords_to_templates(
+            to_add, load_templates, save_templates, HOTWORDS_FILE)
+        return {"ok": True, **res}
+
+    def thought_chain_fold(self, sid):
+        d = self._validate_sid(sid)
+        cfg = cloud_cfg()
+        chat_fn = self._chain_chat_fn if (cfg.get("enable") and cfg.get("chain_model")) else None
+        with self._chain_file_lock:
+            tc = thought_chain.read_thought_chain(d)
+            if tc is None:
+                raise RuntimeError("该项目暂无思维链记录")
+            thought_chain.build_three_level_outline(tc, chat_fn=chat_fn, cfg=cfg)
+            thought_chain.write_thought_chain(d, tc)
+        self.emit(type="chain_outline", id=d.name,
+                  sessionSummary=tc.get("sessionSummary", ""),
+                  outline=tc.get("outline", []))
+        return {"ok": True, "chain": tc}
+
+    def thought_chain_align(self, sid):
+        d = self._validate_sid(sid)
+        sj = d / "session.json"
+        if not sj.is_file():
+            raise RuntimeError("项目缺少逐字稿文件")
+        meta = json.loads(sj.read_text(encoding="utf-8"))
+        segs = meta.get("segments") or []
+        cnt = self._align_thought_chain_safe(d, segs)
+        tc = thought_chain.read_thought_chain(d) or thought_chain.empty_chain_state()
+        return {"ok": True, "count": cnt, "chain": tc}
+
+    def thought_chain_export(self, sid):
+        d = self._validate_sid(sid)
+        tc = thought_chain.read_thought_chain(d)
+        if tc is None:
+            raise RuntimeError("该项目暂无思维链记录")
+        title = d.name
+        sj = d / "session.json"
+        if sj.is_file():
+            try:
+                title = json.loads(sj.read_text(encoding="utf-8")).get("name") or title
+            except Exception:
+                pass
+        return {"ok": True, "markdown": thought_chain.export_chain_markdown(tc, title=title)}
 
     def session_pref(self, sid, play_rate=None, last_pos=None, music_follow=None):
         """按项目写播放偏好（倍速 / 上次位置）。只写小巧的 .pref.json，
@@ -7267,6 +7686,7 @@ APP = App()
 
 # ---------------- HTTP (内部回环, 供窗口加载与音频流) ----------------
 INDEX = Path(__file__).parent / "index.html"
+COMPANION_HTML = Path(__file__).parent / "companion.html"
 FRONTEND_PATCHES = None
 FRONTEND_HTML = None
 SOUNDS_DIR = Path(__file__).parent / "sounds"
@@ -7525,7 +7945,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"progress": APP.export_progress})
         if u.path == "/api/note_bundle_info":
             return self._json({"disclaimer": NOTE_SHARE_DISCLAIMER})
-        if u.path in ("/", "/index.html"):
+        if u.path in ("/", "/index.html", "/companion"):
+            if u.path == "/companion" and not COMPANION_HTML.is_file():
+                self.send_error(404)
+                return
             # 外观偏好注入预绘制脚本, 让首帧就是用户上次选的模式。
             # 为何注入而非前端异步读 API: 预绘制脚本是同步的, 异步取会先闪一下默认主题;
             # 又因端口每次启动由 OS 现取(见 main), localStorage 按 origin 隔离会换桶丢失,
@@ -7572,7 +7995,9 @@ class Handler(BaseHTTPRequestHandler):
                 {"items": APP.history_snapshot(), "groups": load_groups()},
                 ensure_ascii=False)).replace("</", "<\\/")
             # 平台标记同注入：首帧前就把 Windows 版式(窗口控件留白)定下来，避免先闪 mac 样式
-            page = FRONTEND_HTML.decode('utf-8') if FRONTEND_HTML is not None else INDEX.read_text(encoding="utf-8")
+            page = (COMPANION_HTML.read_text(encoding="utf-8")
+                    if u.path == "/companion"
+                    else (FRONTEND_HTML.decode('utf-8') if FRONTEND_HTML is not None else INDEX.read_text(encoding="utf-8")))
             body = page.replace("__TINGDAO_PATCH_TOKEN__", FRONTEND_PATCHES.token if FRONTEND_PATCHES else "").replace(
                 "__TINGDAO_APPEARANCE__", am).replace(
                 "__TINGDAO_PLATFORM__", platform.system()).replace(
@@ -7699,6 +8124,14 @@ class Handler(BaseHTTPRequestHandler):
                         "inputs": inputs,
                         "defaultInput": dflt,
                         "mic": mic_device()})
+        elif u.path == "/api/thought_chain/live":
+            self._json(APP.thought_chain_live())
+        elif u.path.startswith("/api/thought_chain/"):
+            try:
+                sid = unquote(u.path[len("/api/thought_chain/"):])
+                self._json(APP.thought_chain_get(sid))
+            except Exception as e:
+                self._json({"ok": False, "error": str(e)}, 404)
         elif u.path.startswith("/api/session/"):
             try:
                 sid = unquote(u.path[len("/api/session/"):])
@@ -7981,8 +8414,10 @@ class Handler(BaseHTTPRequestHandler):
                 # 缓存进 cloud_think_cap; 已测过的模型直接复用缓存, 不重复探测(省 token)。
                 note_model = (body.get("note_model") or "").strip()
                 summary_model = (body.get("summary_model") or "").strip()
+                chain_model = (body.get("chain_model") or "").strip()
                 out["note_model"] = note_model
                 out["summary_model"] = summary_model
+                out["chain_model"] = chain_model
                 if "chat" in out:
                     out["think_chat"] = cloud_think_probe(cfg, model)
                     out["think_note"] = (
@@ -7991,6 +8426,9 @@ class Handler(BaseHTTPRequestHandler):
                     out["think_summary"] = (
                         None if not summary_model or summary_model == model
                         else cloud_think_probe(cfg, summary_model))
+                    out["think_chain"] = (
+                        None if not chain_model or chain_model == model
+                        else cloud_think_probe(cfg, chain_model))
                 import requests as _rq
                 try:
                     if cfg["provider"] == "dashscope":
@@ -8109,6 +8547,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": False, "error": "无效的录音来源"}, 400)
                 if kk == "asr_language" and body.get("value") not in ("zh", "zh-tw", "en", "auto"):
                     return self._json({"ok": False, "error": "无效的转写语言"}, 400)
+                if kk == "thought_chain_class_style" and body.get("value") not in thought_chain.VALID_CLASS_STYLES:
+                    return self._json({"ok": False, "error": "无效的课堂纪要风格"}, 400)
                 save_setting(kk, body.get("value"))
                 return self._json({"ok": True})
             if u.path == "/api/hotword_templates/save":
@@ -8146,6 +8586,45 @@ class Handler(BaseHTTPRequestHandler):
                     data["active"] = data["templates"][0]["id"]
                 save_templates(data)
                 return self._json({"ok": True})
+            if u.path == "/api/thought_chain/start":
+                return self._json(APP.thought_chain_start(body.get("backfill_secs", 60.0), body.get("mode")))
+            if u.path == "/api/thought_chain/mode":
+                return self._json(APP.thought_chain_set_mode(body.get("mode")))
+            if u.path == "/api/thought_chain/stop":
+                return self._json(APP.thought_chain_stop())
+            if u.path == "/api/thought_chain/flag":
+                return self._json(APP.thought_chain_flag(body.get("text", ""), body.get("t")))
+            if u.path == "/api/thought_chain/mark":
+                return self._json(APP.thought_chain_mark(
+                    sid=body.get("id"),
+                    node_id=body.get("node_id"),
+                    starred=body.get("starred"),
+                    confused=body.get("confused"),
+                    unread=body.get("unread"),
+                    mark_all_read=bool(body.get("mark_all_read")),
+                ))
+            if u.path == "/api/thought_chain/correction/revert":
+                return self._json(APP.thought_chain_revert_correction(
+                    body.get("id"), body.get("correction_id", ""),
+                    bool(body.get("revert", True)),
+                ))
+            if u.path == "/api/thought_chain/correction/update":
+                return self._json(APP.thought_chain_update_correction(
+                    body.get("id"), body.get("correction_id", ""),
+                    body.get("fixed", ""),
+                ))
+            if u.path == "/api/thought_chain/hotword_sync":
+                return self._json(APP.thought_chain_sync_hotwords(
+                    sid=body.get("id"),
+                    words=body.get("words"),
+                    correction_ids=body.get("correction_ids"),
+                ))
+            if u.path == "/api/thought_chain/fold":
+                return self._json(APP.thought_chain_fold(body.get("id", "")))
+            if u.path == "/api/thought_chain/align":
+                return self._json(APP.thought_chain_align(body.get("id", "")))
+            if u.path == "/api/thought_chain/export":
+                return self._json(APP.thought_chain_export(body.get("id", "")))
         except Exception as e:
             return self._json({"ok": False, "error": str(e)}, 400)
         self.send_error(404)

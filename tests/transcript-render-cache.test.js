@@ -34,13 +34,49 @@ test('cache holds at most two documents and 12000 rows; replacement keeps a fres
 });
 
 
-test('active edits and search highlights never enter snapshots',()=>{
- const {context:c,feed}=harness();feed.children=[row()];
- feed.querySelector=()=>({});c.cacheTranscriptRender('editing','key');
- assert.equal(c.cachedTranscriptRender('editing','key'),null);
- feed.querySelector=()=>null;c.cacheTranscriptRender('editing','key');
- assert.equal(c.cachedTranscriptRender('editing','key').length,1);
- c.cacheTranscriptRender('editing','new-key');
- assert.equal(c.cachedTranscriptRender('editing','key'),null);
- assert.equal(c.cachedTranscriptRender('editing','new-key').length,1);
-});
+ test('active edits and search highlights never enter snapshots',()=>{
+  const {context:c,feed}=harness();feed.children=[row()];
+  feed.querySelector=()=>({});c.cacheTranscriptRender('editing','key');
+  assert.equal(c.cachedTranscriptRender('editing','key'),null);
+  feed.querySelector=()=>null;c.cacheTranscriptRender('editing','key');
+  assert.equal(c.cachedTranscriptRender('editing','key').length,1);
+  c.cacheTranscriptRender('editing','new-key');
+  assert.equal(c.cachedTranscriptRender('editing','key'),null);
+  assert.equal(c.cachedTranscriptRender('editing','new-key').length,1);
+ });
+
+ test('scheduled render cache clones rows in time-boxed idle chunks and cancels on switch',()=>{
+  const {context:c,feed}=harness();
+  const tasks=[];
+  let clock=0,current=true;
+  c.TRANSCRIPT_CHUNK_MS=4;
+  c.performance={now:()=>clock};
+  c.requestIdleCallback=fn=>tasks.push(fn);
+  const timedRow=()=>({matches:()=>false,cloneNode:()=>{clock+=2;return {classList:{remove(){}},querySelectorAll:()=>[]};}});
+  feed.children=Array.from({length:6},timedRow);
+  c.scheduleTranscriptRenderCache('idle-doc','idle-key',()=>current);
+  assert.equal(c.cachedTranscriptRender('idle-doc','idle-key'),null,'does not clone synchronously on open');
+  assert.equal(tasks.length,1);
+  tasks.shift()();
+  assert.equal(c.cachedTranscriptRender('idle-doc','idle-key'),null,'yields after exhausting chunk budget');
+  assert.equal(tasks.length,1);
+  while(tasks.length)tasks.shift()();
+  assert.equal(c.cachedTranscriptRender('idle-doc','idle-key').length,6);
+
+  // Switching documents mid-cache cancels without polluting cache
+  clock=0;current=true;
+  c.scheduleTranscriptRenderCache('cancelled-doc','cancelled-key',()=>current);
+  current=false;
+  while(tasks.length)tasks.shift()();
+  assert.equal(c.cachedTranscriptRender('cancelled-doc','cancelled-key'),null);
+ });
+
+ test('opening a transcript avoids sync cache cloning, duplicate key serialization, and bookmark reflows',()=>{
+  const start=html.indexOf('async function loadSession('),end=html.indexOf('\nfunction exitView()',start);
+  const loadBody=html.slice(start,end);
+  assert.match(loadBody,/scheduleTranscriptRenderCache\(d\.id,renderKey,isCurrent\)/);
+  assert.doesNotMatch(loadBody,/cacheTranscriptRender\(d\.id,transcriptRenderKey\(d\)\)/);
+  assert.match(loadBody,/await renderTimelineNotes\(isCurrent\)/);
+  assert.doesNotMatch(html,/bookmark\.classList\.remove\('bookmark-enter'\);\s*void bookmark\.offsetWidth;/);
+  assert.doesNotMatch(html,/bm\.classList\.remove\('bookmark-enter'\);\s*void bm\.offsetWidth;/);
+ });

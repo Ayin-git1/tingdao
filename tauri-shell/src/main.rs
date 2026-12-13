@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 mod frontend_patch;
+mod companion;
 #[cfg(target_os = "macos")]
 mod camera;
 
@@ -44,6 +45,10 @@ static RELAUNCH: AtomicBool = AtomicBool::new(false);
 static APP_HANDLE: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
 /// 网页 → 壳: 让主框架导航到 tingdao-app://relaunch, 在 on_navigation 里截下(理由同相机那段)。
 const APP_SCHEME: &str = "tingdao-app";
+
+pub(crate) fn backend_port() -> Option<u16> {
+    *BACKEND_PORT.lock().unwrap()
+}
 
 /// 仓库首页及其下的页面(Releases、Issues、LICENSE): 关于页与更新提示都只链到这里。
 fn is_repository_url(url: &str) -> bool {
@@ -914,6 +919,15 @@ fn open_main_window(app: &mut tauri::App) -> tauri::Result<tauri::WebviewWindow>
                 }
                 return false;
             }
+            if url.scheme() == companion::COMPANION_SCHEME {
+                let raw = url.to_string();
+                std::thread::spawn(move || {
+                    if let Some(app) = APP_HANDLE.get() {
+                        companion::handle_url(app.clone(), raw);
+                    }
+                });
+                return false;
+            }
             if url.scheme() == APP_SCHEME {
                 if url.host_str() == Some("relaunch") {
                     // 同相机: 身处导航决策回调, 退出流程里有模态确认框, 借线程投回事件循环。
@@ -1065,11 +1079,24 @@ fn main() {
             match event {
                 tauri::WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
-                    window.app_handle().exit(0);
+                    if window.label() == companion::COMPANION_LABEL {
+                        companion::close_companion_only(window.app_handle());
+                    } else {
+                        window.app_handle().exit(0);
+                    }
+                }
+                tauri::WindowEvent::Moved(_) => {
+                    if window.label() == companion::COMPANION_LABEL {
+                        companion::on_moved(window.app_handle().clone());
+                    }
+                    #[cfg(target_os = "windows")]
+                    if let Ok(hwnd) = window.hwnd() {
+                        apply_selfdrawn_frame(hwnd.0 as isize);
+                    }
                 }
                 // 拖动/贴靠/改尺寸后 DWM 会重置圆角属性, 再摁一次(见 apply_selfdrawn_frame)
                 #[cfg(target_os = "windows")]
-                tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => {
+                tauri::WindowEvent::Resized(_) => {
                     if let Ok(hwnd) = window.hwnd() {
                         apply_selfdrawn_frame(hwnd.0 as isize);
                     }

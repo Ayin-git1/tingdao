@@ -8,9 +8,11 @@
     "resources": [
       "program-windows/app.py",
       "program-windows/review_index.py",
+      "program-windows/thought_chain.py",
       "program-windows/frontend_patch.py",
       "program-windows/licenses/",
       "program-windows/index.html",
+      "program-windows/companion.html",
       "program-windows/whisper_worker.py",
       "program-windows/whisper_worker_windows.py",
       "program-windows/opencc/",

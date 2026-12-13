@@ -101,7 +101,7 @@ test('sidebar selection is released before the exit refresh runs', () => {
 
   assert.equal(active.classList.contains('on'), false);
   assert.equal(released, false);
-  assert.equal(timer.delay, 360);
+  assert.equal(timer.delay, 320);
   timer.callback();
   assert.equal(released, true);
 });

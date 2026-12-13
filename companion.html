@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>实时纪要 · 听道</title>
+<script>
+  (() => {
+    const valid = ['light', 'dark', 'system'];
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const serverVal = "__TINGDAO_APPEARANCE__";
+    let mode = 'system';
+    if (valid.includes(serverVal)) mode = serverVal;
+    else { try { const saved = localStorage.getItem('tingdao-appearance'); if (valid.includes(saved)) mode = saved; } catch (_) {} }
+    const platToken = "__TINGDAO_PLATFORM__";
+    const plat = (platToken === 'Darwin' || platToken === 'Windows' || platToken === 'Linux') ? platToken : 'Darwin';
+    document.documentElement.dataset.platform = plat === 'Windows' ? 'windows' : plat === 'Darwin' ? 'mac' : 'other';
+    window.__TD_PLATFORM__ = plat;
+
+    const materialModes = ['neutral', 'enhanced', 'mimetic'];
+    const materialToken = '__TINGDAO_MATERIAL_MODE__';
+    let materialMode = materialModes.includes(materialToken) ? materialToken : 'neutral';
+    if (!materialModes.includes(materialToken)) {
+      try {
+        const cached = localStorage.getItem('tingdao-material-mode');
+        materialMode = materialModes.includes(cached) ? cached : 'neutral';
+      } catch (_) {}
+    }
+    const materialDefaults = {
+      enhanced: {blur:5, transparency:10, shadowStrength:43, highlightStrength:50, highlightBloom:0, opticalEnhancement:false, svgRefraction:false},
+      mimetic: {blur:6, transparency:60, shadowStrength:17, highlightStrength:87, highlightBloom:70, opticalEnhancement:true, svgRefraction:false}
+    };
+    let materialOptions = materialDefaults;
+    try {
+      const parsed = JSON.parse(__TINGDAO_MATERIAL_OPTIONS__);
+      if (parsed && typeof parsed === 'object') materialOptions = parsed;
+    } catch (_) {}
+
+    const defaultTheme = {h:150, s:45, l:86};
+    let theme = defaultTheme;
+    try {
+      const saved = JSON.parse(__TINGDAO_THEME_COLOR__);
+      if (saved && Number.isFinite(+saved.h) && Number.isFinite(+saved.s) && Number.isFinite(+saved.l)) {
+        theme = {h:(+saved.h%360+360)%360, s:Math.max(0,Math.min(100,+saved.s)), l:Math.max(20,Math.min(92,+saved.l))};
+      }
+    } catch (_) {}
+
+    const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+    const rgbFor = (h, s, l) => {
+      h = ((h % 360) + 360) % 360; s /= 100; l /= 100;
+      const c = (1 - Math.abs(2*l - 1)) * s, x = c * (1 - Math.abs((h/60)%2 - 1)), m = l - c/2;
+      const parts = h < 60 ? [c,x,0] : h < 120 ? [x,c,0] : h < 180 ? [0,c,x]
+        : h < 240 ? [0,x,c] : h < 300 ? [x,0,c] : [c,0,x];
+      return parts.map(v => Math.round((v+m)*255));
+    };
+    const hsl = (h, s, l) => `hsl(${h} ${s}% ${l}%)`;
+
+    const apply = () => {
+      const dark = mode === 'dark' || (mode === 'system' && media.matches);
+      document.documentElement.dataset.appearance = dark ? 'dark' : 'light';
+      document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+      document.documentElement.dataset.material = materialMode;
+      const opt = materialOptions[materialMode];
+      document.documentElement.dataset.glassOptics = materialMode === 'mimetic' && opt?.opticalEnhancement === true ? 'on' : 'off';
+      document.documentElement.dataset.glassRefraction = materialMode === 'mimetic' && opt?.svgRefraction === true ? 'on' : 'off';
+      const root = document.documentElement.style;
+      if (opt) {
+        root.setProperty('--material-custom-blur', `${opt.blur ?? 5}px`);
+        root.setProperty('--material-shadow-strength', String((opt.shadowStrength ?? 50)/50));
+        root.setProperty('--material-highlight-strength', String((opt.highlightStrength ?? 50)/50));
+        root.setProperty('--material-highlight-bloom-strength', String((opt.highlightBloom ?? 0)/100));
+        if (opt.transparency == null) root.removeProperty('--material-custom-opacity');
+        else root.setProperty('--material-custom-opacity', String((100 - opt.transparency)/100));
+      }
+      const h = theme.h, s = theme.s, l = theme.l;
+      const gdLightness = dark ? clamp(l+5,60,76) : (l > 78 ? 40 : clamp(l-7,37,48));
+      const gdSat = !dark && l > 78 ? clamp(s*1.4,0,100) : s;
+      const inkLightness = dark ? clamp(l+6,64,84) : clamp(l-8,35,58);
+      const rgb = rgbFor(h,s,l), gd = rgbFor(h,gdSat,gdLightness);
+      root.setProperty('--g', hsl(h,s,l));
+      root.setProperty('--g-rgb', rgb.join(', '));
+      root.setProperty('--gd', hsl(h,gdSat,gdLightness));
+      root.setProperty('--gd-rgb', gd.join(', '));
+      root.setProperty('--g-ink', hsl(h,Math.max(28,s*.82),inkLightness));
+      root.setProperty('--g-badge', `rgba(${rgb.join(', ')},${dark ? .19 : .16})`);
+      root.setProperty('--g-tint', `rgba(${rgb.join(', ')},${dark ? .17 : .14})`);
+      root.setProperty('--g-ring', `rgba(${rgb.join(', ')},${dark ? .32 : .20})`);
+      root.setProperty('--hover', `rgba(${rgb.join(', ')},${dark ? .17 : .14})`);
+    };
+    apply();
+    media.addEventListener('change', () => { if (mode === 'system') apply(); });
+  })();
+</script>
+<style>
+  :root{
+    --bg:#ffffff; --side:#f6f6f7; --card:#ffffff; --line:#e2e3e3;
+    --txt:#141414; --heading-ink:#4a4a4f; --sub:#86868b; --soft:#f5f5f7; --warn:#ff3b30;
+    --g:#cbebdb; --g-rgb:203,235,219; --gd:#26a666; --gd-rgb:38,166,102;
+    --g-ink:#0f6b39; --g-edge:#47946e; --g-badge:rgba(var(--g-rgb),.16); --g-tint:rgba(var(--g-rgb),.14);
+    --note-hl:#fff3cd; --note-ink2:#8a6a1f;
+    --hover:var(--g-tint);
+    --gry-ink:#8b8b90; --gry-icon:#b0b0b5;
+    --radius-window:20px;
+    --radius-surface:clamp(12px, calc(var(--radius-window) - 6px + 0.35vmin), 16px);
+    --radius-card:clamp(9px, calc(var(--radius-surface) - 4px), 12px);
+    --radius-control:clamp(7px, calc(var(--radius-card) - 3px), 9px);
+    --radius-1:4px; --radius-3:var(--radius-card); --radius-4:999px;
+    --radius-in-tight:max(5px, calc(var(--radius-card) - 6px));
+    --radius-in-snug:max(5px, calc(var(--radius-card) * 0.5));
+    --radius-in-mid:max(6px, calc(var(--radius-surface) * 0.5));
+    --radius-in-deep:max(4px, calc(var(--radius-in-mid) * 0.5));
+    --radius-seg-compact:var(--radius-control);
+    --radius-seg-compact-in:max(4px, calc(var(--radius-control) - 2px));
+    --material-rest-background:linear-gradient(rgba(var(--g-rgb),.018),rgba(var(--g-rgb),.018)),rgba(255,255,255,.90);
+    --material-rest-backdrop-filter:blur(4px) saturate(2.8);
+    --material-rest-border:var(--line);
+    --material-shadow-level-2:inset 0 1px 0 rgba(255,255,255,.68),inset 0 -1px 0 rgba(27,31,42,.016),
+                              0 2px 6px rgba(27,31,42,.04),0 10px 24px rgba(27,31,42,.035),
+                              0 18px 36px rgba(27,31,42,.014);
+    --material-shadow-level-3:inset 0 1px 0 rgba(255,255,255,.78),inset 0 -1px 0 rgba(27,31,42,.02),
+                              0 3px 8px rgba(27,31,42,.045),0 13px 30px rgba(27,31,42,.05),
+                              0 24px 48px rgba(27,31,42,.016);
+    --material-expanded-background:var(--material-rest-background);
+    --material-expanded-backdrop-filter:blur(5px) saturate(2.8);
+    --material-expanded-border:var(--line);
+    --material-expanded-shadow:var(--material-shadow-level-3);
+    --fs-read:15px; --fs-ctl:13.5px; --fs-caption:12.5px; --fs-meta:11.5px; --fs-micro:11px;
+  }
+  html[data-appearance="dark"]{
+    --bg:#191a1c; --side:#222326; --card:#292a2d; --line:#45464b;
+    --txt:#f1f1f3; --heading-ink:#d0d2d8; --sub:#b5b7bd; --soft:#303136; --warn:#ff6c66;
+    --g:#39bd70; --gd:#69dda0; --g-ink:#91eab1; --g-edge:#59b984;
+    --note-hl:rgba(245,197,66,.20); --note-ink2:#f5cf6e;
+    --gry-ink:#b5b7bd; --gry-icon:#a6a8af;
+    --material-rest-background:rgba(47,49,53,.82);
+    --material-expanded-background:var(--material-rest-background);
+    --material-rest-border:var(--line);
+    --material-expanded-border:var(--line);
+    --material-shadow-level-2:inset 0 1px 0 rgba(255,255,255,.09),inset 0 -1px 0 rgba(0,0,0,.035),
+                              0 2px 6px rgba(0,0,0,.10),0 10px 24px rgba(0,0,0,.08);
+    --material-shadow-level-3:inset 0 1px 0 rgba(255,255,255,.10),inset 0 -1px 0 rgba(0,0,0,.04),
+                              0 3px 8px rgba(0,0,0,.14),0 13px 30px rgba(0,0,0,.12);
+    --material-expanded-shadow:var(--material-shadow-level-3);
+  }
+  html[data-material="enhanced"]{
+    --material-rest-background:linear-gradient(rgba(var(--g-rgb),.025),rgba(var(--g-rgb),.025)),rgba(255,255,255,var(--material-custom-opacity,.46));
+    --material-expanded-background:linear-gradient(rgba(var(--g-rgb),.03),rgba(var(--g-rgb),.03)),rgba(255,255,255,clamp(0,calc(var(--material-custom-opacity,0.46) + .08),1));
+    --material-rest-border:rgba(255,255,255,.64);
+    --material-expanded-border:rgba(255,255,255,.78);
+  }
+  html[data-appearance="dark"][data-material="enhanced"]{
+    --material-rest-background:linear-gradient(rgba(255,255,255,.008),rgba(255,255,255,.008)),rgba(30,32,36,var(--material-custom-opacity,.55));
+    --material-expanded-background:linear-gradient(rgba(255,255,255,.012),rgba(255,255,255,.012)),rgba(30,32,36,clamp(0,calc(var(--material-custom-opacity,0.55) + .07),1));
+    --material-rest-border:rgba(255,255,255,.10);
+    --material-expanded-border:rgba(255,255,255,.15);
+  }
+  html[data-material="mimetic"]{
+    --material-rest-background:linear-gradient(rgba(var(--g-rgb),.025),rgba(var(--g-rgb),.025)),rgba(255,255,255,var(--material-custom-opacity,.24));
+    --material-expanded-background:linear-gradient(rgba(var(--g-rgb),.03),rgba(var(--g-rgb),.03)),rgba(255,255,255,clamp(0,calc(var(--material-custom-opacity,0.24) + .08),1));
+    --material-rest-border:rgba(38,42,48,.085);
+    --material-expanded-border:rgba(38,42,48,.11);
+  }
+  html[data-appearance="dark"][data-material="mimetic"]{
+    --material-rest-background:linear-gradient(rgba(255,255,255,.008),rgba(255,255,255,.008)),rgba(64,64,64,var(--material-custom-opacity,.24));
+    --material-expanded-background:linear-gradient(rgba(255,255,255,.012),rgba(255,255,255,.012)),rgba(72,72,72,clamp(0,calc(var(--material-custom-opacity,0.24) + .08),1));
+    --material-rest-border:rgba(255,255,255,.05);
+    --material-expanded-border:rgba(255,255,255,.08);
+  }
+  html[data-material="enhanced"],html[data-material="mimetic"]{
+    --material-rest-backdrop-filter:blur(var(--material-custom-blur,4px)) saturate(2.8);
+    --material-expanded-backdrop-filter:blur(calc(var(--material-custom-blur,4px) + 1px)) saturate(2.8);
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-font-smoothing:antialiased; scrollbar-width:none;}
+  ::-webkit-scrollbar{width:0; height:0;}
+  html,body{height:100%; overflow:hidden; font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif; color:var(--txt); background:var(--bg); -webkit-user-select:none; user-select:none;}
+  html[data-platform="windows"]{
+    --radius-window:8px; --radius-surface:8px; --radius-card:6px; --radius-control:4px;
+    --radius-1:4px; --radius-3:var(--radius-card);
+    --radius-in-tight:4px; --radius-in-snug:4px; --radius-in-mid:4px; --radius-in-deep:3px;
+    --radius-seg-compact:6px; --radius-seg-compact-in:4px;
+    clip-path:inset(0 round var(--radius-window)); background:transparent;
+  }
+  html[data-platform="windows"] body{background:var(--bg); border-radius:var(--radius-window); border:1px solid rgba(0,0,0,.14);}
+  html[data-appearance="dark"][data-platform="windows"] body{border-color:rgba(255,255,255,.1);}
+
+  .cp-shell{position:relative; height:100%; display:flex; flex-direction:column; background:var(--side);}
+  .cp-head{position:absolute; top:0; left:0; right:0; z-index:10; height:40px; display:flex; align-items:center; justify-content:space-between; padding:0 10px;
+    background:var(--side);}
+  .cp-head::after{content:""; position:absolute; left:0; right:0; top:100%; height:20px; pointer-events:none;
+    background:linear-gradient(to bottom, var(--side) 0%, transparent 100%);}
+  .cp-head-left,.cp-head-right{display:flex; align-items:center; gap:4px; flex:none;}
+  .cp-drag-spacer{flex:1; height:100%; min-width:12px;}
+  .cp-mode-tabs{height:26px; padding:2px; border-radius:var(--radius-seg-compact); background:var(--soft); flex:none; -webkit-app-region:no-drag;}
+  .cp-mode-track{position:relative; display:flex; align-items:center; gap:2px; height:22px;}
+  .cp-mode-slider{position:absolute; z-index:1; top:0; left:0; width:calc((100% - 2px)/2); height:22px;
+    border-radius:var(--radius-seg-compact-in); background:var(--card); box-shadow:0 1px 2.5px rgba(20,30,50,.08); pointer-events:none;
+    transition:transform .28s cubic-bezier(.34,1.24,.64,1);}
+  .cp-mode-track[data-active="meeting"] .cp-mode-slider{transform:translate3d(calc(100% + 2px),0,0);}
+  .cp-mode-tab{position:relative; z-index:2; min-width:44px; height:22px; padding:0 8px; border:0; border-radius:var(--radius-seg-compact-in);
+    background:transparent; color:var(--sub); font:inherit; font-size:12px; font-weight:600;
+    display:flex; align-items:center; justify-content:center; cursor:pointer; transition:color .16s ease;}
+  .cp-mode-tab:hover{color:var(--txt);}
+  .cp-mode-tab.on{color:var(--g-ink);}
+  .cp-btn{border:none; background:none; color:var(--sub); width:28px; height:28px; border-radius:50%;
+    cursor:pointer; display:flex; align-items:center; justify-content:center;
+    transition:color .14s ease, background .14s ease, transform .12s ease;}
+  .cp-btn:hover{color:var(--txt); background:var(--hover);}
+  .cp-btn:active{transform:scale(.94);}
+  .cp-btn.on{color:var(--g-ink); background:var(--g-badge);}
+  .cp-btn svg{width:15px; height:15px; flex:none;}
+
+  .cp-body{flex:1; min-height:0; overflow-y:auto; padding:56px 14px 24px 14px; scroll-behavior:smooth;}
+  .tl-item{position:relative; padding:0 0 14px 20px;}
+  .tl-item:last-child{padding-bottom:6px;}
+  .tl-item.listening{padding-top:4px;}
+  .tl-item.tl-new{animation:cpNodeIn .44s cubic-bezier(.16,1,.3,1) both;}
+  .tl-item.tl-new .tl-dot{animation:cpDotPop .52s cubic-bezier(.34,1.56,.64,1) both;}
+  .tl-item.tl-new .tl-card{animation:cpCardWash 1.15s ease-out both;}
+  .tl-item.tl-updated .tl-card{animation:cpCardWash .95s ease-out both;}
+  .tl-item[data-level="2"] .tl-dot{width:7.5px; height:7.5px; left:.5px; top:12.5px;}
+  .tl-item[data-level="3"] .tl-dot{width:7px; height:7px; left:.75px; top:13px; background:var(--g-edge);}
+  @keyframes cpNodeIn{from{opacity:0; transform:translateY(8px) scale(.985);}to{opacity:1; transform:none;}}
+  @keyframes cpDotPop{0%{transform:scale(.2); opacity:0;}60%{transform:scale(1.38); opacity:1;}100%{transform:scale(1); opacity:1;}}
+  @keyframes cpCardWash{0%{border-color:rgba(var(--gd-rgb),.46); box-shadow:0 3px 12px rgba(var(--gd-rgb),.14);}100%{}}
+  .tl-line{position:absolute; left:3.5px; top:17px; bottom:-3px; width:0; border-left:1.5px dashed rgba(134,134,139,.34);}
+  html[data-appearance="dark"] .tl-line{border-left-color:rgba(255,255,255,.16);}
+  .tl-item:last-child .tl-line{display:none;}
+  .tl-dot{position:absolute; left:0; top:12px; width:8.5px; height:8.5px; border-radius:50%;
+    background:var(--g); box-shadow:0 0 0 2.5px var(--side); z-index:2;}
+  .tl-dot.listen{left:-7px; top:4px; width:22px; height:22px; background:radial-gradient(circle, var(--side) 56%, transparent 100%);
+    box-shadow:none; display:flex; align-items:center; justify-content:center;}
+  .think-orb{width:22px; height:22px; display:block; overflow:visible;}
+  .think-orb .orb-node{fill:var(--g-ink);}
+  @media (prefers-reduced-motion:reduce){
+    .tl-item.tl-new,.tl-item.tl-new .tl-dot,.tl-item.tl-new .tl-card,.think-line.out,.think-line.in,.micro-strip:hover .micro-arrow{animation:none;}
+    .think-line.out{display:none;}
+    .micro-strip,.micro-arrow{transition:none;}
+  }
+
+  .tl-card{background:rgba(255,255,255,.88); border:1px solid rgba(20,30,45,.075);
+    border-radius:var(--radius-3); box-shadow:0 1px 3px rgba(20,30,45,.03); overflow:hidden;}
+  html[data-appearance="dark"] .tl-card{background:rgba(41,42,45,.88); border-color:rgba(255,255,255,.08);
+    box-shadow:0 1px 3px rgba(0,0,0,.18);}
+  .tl-head{display:flex; align-items:center; gap:4px; padding:7px 11px 6px;
+    background:rgba(246,246,248,.62); border-bottom:1px dashed rgba(20,30,45,.12);}
+  html[data-appearance="dark"] .tl-head{background:rgba(255,255,255,.025); border-bottom-color:rgba(255,255,255,.12);}
+  .tl-time{font-size:var(--fs-meta); font-variant-numeric:tabular-nums; color:var(--sub); font-weight:500;}
+  .tl-sp{flex:1;}
+  .tl-mark{border:none; background:var(--soft); color:var(--sub); height:20px; min-width:22px; padding:0 5px; border-radius:6px;
+    cursor:pointer; display:inline-flex; align-items:center; justify-content:center; font-size:11.5px; font-weight:600;
+    transition:color .12s ease, background .12s ease;}
+  .tl-mark:hover{background:var(--hover); color:var(--txt);}
+  .tl-mark.star.on{color:var(--note-ink2); background:var(--note-hl);}
+  .tl-mark.q.on{color:var(--g-ink); background:var(--g-tint);}
+  .tl-body{padding:9px 12px 10px;}
+  .tl-title{font-family:"Songti SC","STSong","Noto Serif SC","Source Han Serif SC","SimSun",serif;
+    font-size:14px; font-weight:600; line-height:1.45; letter-spacing:.2px; color:var(--txt); margin-bottom:5px;}
+  .tl-conclusion{font-size:13px; font-weight:600; line-height:1.54; color:var(--txt); margin-bottom:5px; overflow-wrap:anywhere;}
+  .tl-sum{font-size:13px; line-height:1.58; color:var(--heading-ink); white-space:pre-wrap; overflow-wrap:anywhere;}
+  .tl-sum strong{color:var(--txt); font-weight:650;}
+  .tl-list{list-style:none; margin:5px 0 3px; padding:0; display:flex; flex-direction:column; gap:3.5px;}
+  .tl-list li{position:relative; padding-left:12px; font-size:12.8px; line-height:1.54; color:var(--heading-ink); overflow-wrap:anywhere;}
+  .tl-list li::before{content:""; position:absolute; left:1px; top:7.5px; width:4.5px; height:4.5px; border-radius:50%; background:var(--g-edge);}
+  .tl-list li strong{color:var(--txt); font-weight:650;}
+  html[data-appearance="dark"] .tl-list li{color:var(--sub);}
+  .tl-quote{position:relative; margin:8px 0 4px; padding:8px 11px 8px 14px;
+    font-family:"Songti SC","STSong","Noto Serif SC","Source Han Serif SC","SimSun",serif;
+    background:rgba(var(--g-rgb),.12); border-radius:9px;
+    color:var(--heading-ink); font-size:13px; line-height:1.62; white-space:pre-wrap; overflow-wrap:anywhere;}
+  .tl-quote::before{content:""; position:absolute; left:5px; top:8px; bottom:8px; width:2.5px;
+    border-radius:99px; background:rgba(var(--gd-rgb),.58); pointer-events:none;}
+  .tl-quote strong{color:var(--txt); font-weight:650;}
+  html[data-appearance="dark"] .tl-quote{background:linear-gradient(rgba(var(--g-rgb),.08), rgba(var(--g-rgb),.08)), rgba(255,255,255,.04);
+    color:var(--sub);}
+  html[data-appearance="dark"] .tl-quote::before{background:rgba(var(--gd-rgb),.65);}
+  .tl-actions{list-style:none; margin:7px 0 0; padding:6px 0 0; border-top:1px dashed rgba(20,30,45,.10);
+    display:flex; flex-direction:column; gap:4px;}
+  html[data-appearance="dark"] .tl-actions{border-top-color:rgba(255,255,255,.10);}
+  .tl-actions li{position:relative; padding-left:13px; font-size:12.5px; line-height:1.48; color:var(--heading-ink); overflow-wrap:anywhere;}
+  .tl-actions li::before{content:""; position:absolute; left:1px; top:7px; width:5px; height:5px; border-radius:50%; background:var(--gd);}
+  html[data-appearance="dark"] .tl-sum,html[data-appearance="dark"] .tl-quote,html[data-appearance="dark"] .tl-actions li{color:var(--sub);}
+  .tl-listen-label{font-size:13px; font-weight:500; color:var(--gd); padding-left:4px; padding-top:0; display:flex; align-items:center; min-height:22px; min-width:0; transition:color .2s ease;}
+  .tl-item.listening.is-resting .tl-listen-label{color:var(--sub);}
+  .tl-item.listening.is-resting .think-orb .orb-node{fill:var(--sub);}
+  .think-roll{position:relative; display:block; flex:1; min-width:0; height:22px; line-height:22px; overflow:hidden;
+    -webkit-mask-image:linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);
+    mask-image:linear-gradient(to bottom, transparent 0%, #000 14%, #000 86%, transparent 100%);}
+  .think-line{display:block; width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    will-change:transform, opacity, filter;}
+  .think-line.out{position:absolute; inset:0; pointer-events:none;
+    animation:thinkRollOut .42s cubic-bezier(.22,1,.36,1) forwards;}
+  .think-line.in{position:relative;
+    animation:thinkRollIn .42s cubic-bezier(.22,1,.36,1) both;}
+  @keyframes thinkRollOut{
+    0%{opacity:1; transform:translate3d(0,0,0); filter:blur(0);}
+    100%{opacity:0; transform:translate3d(0,-72%,0); filter:blur(1.5px);}
+  }
+  @keyframes thinkRollIn{
+    0%{opacity:0; transform:translate3d(0,72%,0); filter:blur(1.5px);}
+    100%{opacity:1; transform:translate3d(0,0,0); filter:blur(0);}
+  }
+  .corr-word{border-bottom:1.5px dashed var(--g-edge); cursor:pointer; border-radius:2px; padding:0 1px; color:var(--txt);}
+  .corr-word:hover{background:var(--g-tint);}
+
+  /* 纠偏小浮层 */
+  .corr-pop{position:fixed; z-index:80; width:228px; max-width:calc(100vw - 16px);
+    background:var(--card); border:1px solid var(--line); border-radius:var(--radius-3);
+    box-shadow:0 8px 24px rgba(0,0,0,.14); padding:9px 10px;
+    display:none; flex-direction:column; gap:7px; font-size:12px;}
+  .corr-pop.show{display:flex;}
+  .corr-pop .orig{color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.35;}
+  .corr-pop .corr-edit-row{display:flex; align-items:center; gap:6px;}
+  .corr-pop .corr-input{flex:1; min-width:0; height:26px; padding:0 8px; border:1px solid var(--line); border-radius:var(--radius-in-mid);
+    background:var(--bg); color:var(--txt); font:inherit; font-size:12.5px; outline:none; -webkit-user-select:text; user-select:text;}
+  .corr-pop .corr-input:focus{border-color:var(--gd);}
+  .corr-pop .corr-acts{display:flex; align-items:center; gap:6px;}
+  .corr-pop button{border:none; background:var(--soft); color:var(--txt); height:26px; padding:0 9px; border-radius:var(--radius-in-mid);
+    cursor:pointer; font:inherit; font-size:12px; white-space:nowrap; flex-shrink:0;}
+  .corr-pop button:hover{background:var(--hover); color:var(--g-ink);}
+  .corr-pop button.primary{background:var(--g-badge); color:var(--g-ink); font-weight:600;}
+  .corr-pop button.primary:hover{background:var(--g-tint);}
+  .corr-pop .corr-acts button{flex:1;}
+
+  /* 贴边半圆角苹果风格把手 */
+  .micro-strip{display:none; width:100%; height:100%; align-items:center; justify-content:center;
+    cursor:pointer; position:relative; overflow:hidden;
+    background:var(--material-rest-background); backdrop-filter:var(--material-rest-backdrop-filter);
+    -webkit-backdrop-filter:var(--material-rest-backdrop-filter);
+    border:1px solid var(--material-rest-border);
+    border-radius:0 14px 14px 0; border-left:none;
+    box-shadow:var(--material-shadow-level-2);
+    transition:background .24s cubic-bezier(.22,1,.36,1), border-color .24s cubic-bezier(.22,1,.36,1), box-shadow .24s cubic-bezier(.22,1,.36,1);}
+  body.micro-handle[data-handle-side="right"] .micro-strip{border-radius:14px 0 0 14px; border-left:1px solid var(--material-rest-border); border-right:none;}
+  body.micro-handle{background:transparent;}
+  body.micro-handle .cp-shell{display:none;}
+  body.micro-handle .micro-strip{display:flex;}
+  .micro-strip:hover{background:linear-gradient(180deg, rgba(var(--g-rgb),.18), rgba(var(--gd-rgb),.12)), var(--material-expanded-background);
+    border-color:rgba(var(--gd-rgb),.38); box-shadow:var(--material-shadow-level-3);}
+  .micro-arrow{width:15px; height:15px; color:var(--sub); flex:none;
+    transition:color .26s cubic-bezier(.22,1,.36,1), transform .26s cubic-bezier(.22,1,.36,1);}
+  body.micro-handle[data-handle-side="right"] .micro-arrow{transform:scaleX(-1);}
+  .micro-strip:hover .micro-arrow{color:var(--gd); animation:microArrowFloat 1.25s ease-in-out infinite;}
+  body.micro-handle[data-handle-side="right"] .micro-strip:hover .micro-arrow{animation:microArrowFloatLeft 1.25s ease-in-out infinite;}
+  @keyframes microArrowFloat{0%,100%{transform:translateX(0);}50%{transform:translateX(2.5px);}}
+  @keyframes microArrowFloatLeft{0%,100%{transform:scaleX(-1) translateX(0);}50%{transform:scaleX(-1) translateX(2.5px);}}
+
+  .cp-toast{position:fixed; top:50px; left:50%; transform:translateX(-50%) translateY(-6px); opacity:0; pointer-events:none;
+    background:var(--txt); color:var(--bg); padding:6px 12px; border-radius:var(--radius-4); font-size:12px; z-index:99;
+    transition:opacity .18s ease, transform .18s ease;}
+  .cp-toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body>
+<div class="micro-strip" id="microStrip" title="展开实时纪要" role="button" aria-label="展开实时纪要">
+  <svg class="micro-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M9.5 6.5L15 12l-5.5 5.5"/>
+  </svg>
+</div>
+
+<div class="cp-shell">
+  <header class="cp-head" data-tauri-drag-region>
+    <div class="cp-head-left">
+      <button type="button" class="cp-btn" id="btnDock" title="回到主窗口" aria-label="回到主窗口">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/><path d="m16 9-3 3 3 3"/></svg>
+      </button>
+      <button type="button" class="cp-btn on" id="btnPin" title="全局置顶" aria-label="全局置顶" aria-pressed="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+      </button>
+    </div>
+    <div class="cp-drag-spacer" data-tauri-drag-region></div>
+    <div class="cp-mode-tabs" role="tablist" aria-label="纪要模式">
+      <div class="cp-mode-track" id="cpModeTrack" data-active="class">
+        <span class="cp-mode-slider" aria-hidden="true"></span>
+        <button type="button" class="cp-mode-tab on" role="tab" aria-selected="true" data-mode="class">课堂</button>
+        <button type="button" class="cp-mode-tab" role="tab" aria-selected="false" data-mode="meeting">会议</button>
+      </div>
+    </div>
+    <div class="cp-drag-spacer" data-tauri-drag-region></div>
+    <div class="cp-head-right">
+      <button type="button" class="cp-btn" id="btnHandle" title="吸附屏幕边缘" aria-label="吸附屏幕边缘">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 4v16"/><path d="M5 12h10"/><path d="m11 8 4 4-4 4"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="cp-body" id="cpBody"></main>
+</div>
+
+<div class="corr-pop" id="corrPop">
+  <div class="orig" id="corrOrig"></div>
+  <div class="corr-edit-row">
+    <input type="text" class="corr-input" id="corrInput" placeholder="输入正确词">
+    <button type="button" class="primary" id="corrSave">修改</button>
+  </div>
+  <div class="corr-acts">
+    <button type="button" id="corrRevert">还原原词</button>
+    <button type="button" id="corrSync">+ 热词库</button>
+  </div>
+</div>
+<div class="cp-toast" id="cpToast"></div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  const fmt = sec => {
+    const t = Math.max(0, Math.floor(Number(sec) || 0));
+    const m = Math.floor(t / 60), s = t % 60;
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  };
+  let chainState = { active: false, mode: 'class', nodes: [], holding: false, holdingKeywords: [] };
+  let pinned = true, lastSeq = 0, corrTarget = null;
+  let seenNodeIds = null;
+  let seenNodeUpdates = new Map();
+  let lastNodesSig = '';
+  let lastThinkText = '';
+  let lastResting = false;
+  let thinkRollTimer = 0;
+
+  let thinkOrbRaf = 0, thinkOrbSeq = 0;
+
+  function evalMercuryThinkOrb(nowMs) {
+    const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    const orbR = 5.4, tilt = 54 * Math.PI / 180, roll = -26 * Math.PI / 180;
+    const cosT = Math.cos(tilt), sinT = Math.sin(tilt), cosR = Math.cos(roll), sinR = Math.sin(roll);
+    const baseAngles = [0.25, 0.25 + 2 * Math.PI / 3, 0.25 + 4 * Math.PI / 3];
+    const orbitPt = a => {
+      const lx = orbR * Math.cos(a), ly = orbR * Math.sin(a) * cosT, z = Math.sin(a) * sinT;
+      return [12 + lx * cosR - ly * sinR, 12 + lx * sinR + ly * cosR, 2.62 + 0.68 * z];
+    };
+    const orbitStart = baseAngles.map(orbitPt);
+    const steps = [
+      {dur: 620, pause: 110, pts: [[7.6, 14.6, 2.75], [12.0, 11.6, 2.95], [16.4, 8.6, 2.45]], arc: [0, 0, 0]},
+      {dur: 540, pause: 100, pts: [[9.6, 13.2, 3.35], [10.4, 12.6, 3.15], [16.8, 13.2, 2.4]], arc: [0.6, -0.6, 1.2]},
+      {dur: 640, pause: 140, pts: orbitStart, arc: [1.5, -1.1, -1.5]},
+      {dur: 1360, pause: 130, mode: 'orbit3d', pts: orbitStart},
+      {dur: 660, pause: 140, pts: [[8.2, 8.4, 2.65], [15.8, 14.8, 2.75], [12.4, 15.8, 2.45]], arc: [-1.4, 1.5, 0.8]},
+      {dur: 540, pause: 260, pts: [[12.0, 12.0, 3.55], [12.0, 12.0, 3.35], [12.0, 12.0, 3.15]], arc: [0, 0, 0]},
+    ];
+    const total = steps.reduce((s, st) => s + st.dur + st.pause, 0);
+    const sim = ((nowMs % total) + total) % total;
+    let acc = 0, idx = 0;
+    for (let i = 0; i < steps.length; i++) {
+      const span = steps[i].dur + steps[i].pause;
+      if (sim < acc + span) { idx = i; break; }
+      acc += span;
+    }
+    const st = steps[idx];
+    const rawT = Math.min(1, (sim - acc) / st.dur);
+    const t = ease(rawT);
+    if (st.mode === 'orbit3d') {
+      return baseAngles.map(a => orbitPt(a + 2 * Math.PI * t));
+    }
+    const prev = steps[(idx - 1 + steps.length) % steps.length].pts;
+    const bell = Math.sin(Math.PI * rawT);
+    return st.pts.map((p1, i) => {
+      const p0 = prev[i], dx = p1[0] - p0[0], dy = p1[1] - p0[1], len = Math.hypot(dx, dy) || 1;
+      return [
+        p0[0] + dx * t + (-dy / len) * st.arc[i] * bell,
+        p0[1] + dy * t + ( dx / len) * st.arc[i] * bell,
+        p0[2] + (p1[2] - p0[2]) * t,
+      ];
+    });
+  }
+
+  function isChainResting(state) {
+    return !!(state?.buffer?.resting || state?.buffer?.state === 'resting');
+  }
+
+  function buildThinkOrbSvg(resting = false) {
+    const fid = 'companionMercuryGoo' + (++thinkOrbSeq);
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const pts = resting
+      ? [[12.0, 12.0, 4.2], [12.0, 12.0, 4.2], [12.0, 12.0, 4.2]]
+      : (reduced
+        ? [[8.2, 14.2, 2.6], [12.0, 7.6, 2.8], [15.8, 14.2, 2.5]]
+        : evalMercuryThinkOrb(performance.now()));
+    return `<svg class="think-orb" data-resting="${resting ? '1' : '0'}" viewBox="0 0 24 24" aria-hidden="true">
+      <defs><filter id="${fid}" x="-30%" y="-30%" width="160%" height="160%">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="1.0" result="b"/>
+        <feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -7.5" result="g"/>
+        <feComposite in="SourceGraphic" in2="g" operator="atop"/>
+      </filter></defs>
+      <g filter="url(#${fid})">
+        <circle class="orb-node" cx="${pts[0][0].toFixed(2)}" cy="${pts[0][1].toFixed(2)}" r="${pts[0][2].toFixed(2)}"/>
+        <circle class="orb-node" cx="${pts[1][0].toFixed(2)}" cy="${pts[1][1].toFixed(2)}" r="${pts[1][2].toFixed(2)}"/>
+        <circle class="orb-node" cx="${pts[2][0].toFixed(2)}" cy="${pts[2][1].toFixed(2)}" r="${pts[2][2].toFixed(2)}"/>
+      </g>
+    </svg>`;
+  }
+
+  function startThinkOrbLoop() {
+    if (thinkOrbRaf) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const tick = now => {
+      const orbs = document.querySelectorAll('.think-orb');
+      if (!orbs.length) { thinkOrbRaf = 0; return; }
+      let needMore = false;
+      const activePts = evalMercuryThinkOrb(now);
+      for (const svg of orbs) {
+        const cs = svg.querySelectorAll('.orb-node');
+        if (svg.dataset.resting === '1') {
+          for (let i = 0; i < 3 && i < cs.length; i++) {
+            const cx = parseFloat(cs[i].getAttribute('cx')) || 12;
+            const cy = parseFloat(cs[i].getAttribute('cy')) || 12;
+            const r = parseFloat(cs[i].getAttribute('r')) || 4.2;
+            const ncx = cx + (12.0 - cx) * 0.22;
+            const ncy = cy + (12.0 - cy) * 0.22;
+            const nr = r + (4.2 - r) * 0.22;
+            if (Math.abs(12.0 - ncx) > 0.05 || Math.abs(12.0 - ncy) > 0.05 || Math.abs(4.2 - nr) > 0.04) {
+              needMore = true;
+              cs[i].setAttribute('cx', ncx.toFixed(2));
+              cs[i].setAttribute('cy', ncy.toFixed(2));
+              cs[i].setAttribute('r', nr.toFixed(2));
+            } else {
+              cs[i].setAttribute('cx', '12.00');
+              cs[i].setAttribute('cy', '12.00');
+              cs[i].setAttribute('r', '4.20');
+            }
+          }
+        } else {
+          needMore = true;
+          for (let i = 0; i < 3 && i < cs.length; i++) {
+            cs[i].setAttribute('cx', activePts[i][0].toFixed(2));
+            cs[i].setAttribute('cy', activePts[i][1].toFixed(2));
+            cs[i].setAttribute('r', activePts[i][2].toFixed(2));
+          }
+        }
+      }
+      if (needMore) thinkOrbRaf = requestAnimationFrame(tick);
+      else thinkOrbRaf = 0;
+    };
+    thinkOrbRaf = requestAnimationFrame(tick);
+  }
+
+  function sendShell(cmd) {
+    try {
+      const f = document.createElement('iframe');
+      f.style.display = 'none';
+      f.src = 'tingdao-companion://' + cmd;
+      document.body.appendChild(f);
+      setTimeout(() => f.remove(), 120);
+    } catch (_) {}
+  }
+
+  function showToast(msg) {
+    const t = $('cpToast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._tm);
+    t._tm = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  async function api(url, body) {
+    const r = await fetch(url, body !== undefined ? {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+    } : undefined);
+    return await r.json();
+  }
+
+  function injectCorrWords(escapedHtml, node, allCorrs) {
+    const ids = new Set(Array.isArray(node.correctionIds) ? node.correctionIds : []);
+    const corrs = (Array.isArray(allCorrs) ? allCorrs : []).filter(c => c && !c.reverted && c.fixed && ids.has(c.id));
+    if (!corrs.length) return escapedHtml;
+    const byEsc = new Map();
+    for (const c of corrs) {
+      const key = esc(c.fixed);
+      if (!byEsc.has(key)) byEsc.set(key, c);
+    }
+    const keys = Array.from(byEsc.keys()).sort((a, b) => b.length - a.length);
+    if (!keys.length) return escapedHtml;
+    const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(keys.map(escRe).join('|'), 'g');
+    const used = new Set();
+    const parts = escapedHtml.split(/(<[^>]+>)/g);
+    for (let i = 0; i < parts.length; i += 2) {
+      if (!parts[i]) continue;
+      parts[i] = parts[i].replace(re, match => {
+        if (used.has(match)) return match;
+        used.add(match);
+        const c = byEsc.get(match);
+        return `<span class="corr-word" data-nid="${esc(node.id)}" data-cid="${esc(c.id)}" data-from="${esc(c.raw || '')}" data-to="${esc(c.fixed)}">${match}</span>`;
+      });
+    }
+    return parts.join('');
+  }
+
+  function formatInlineRich(rawText, node, allCorrs) {
+    let out = esc(rawText);
+    out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    return injectCorrWords(out, node, allCorrs);
+  }
+
+  function renderSummaryWithCorrections(node, allCorrs) {
+    const text = String(node.content || node.summary || '')
+      .replace(/([。！？.!?…”」』）\)])\s*>\s+/g, '$1\n> ')
+      .replace(/\r\n/g, '\n');
+    const lines = text.split('\n');
+    const parts = [];
+    const buf = [];
+    const listBuf = [];
+    const flushBuf = () => {
+      if (!buf.length) return;
+      const joined = buf.join('\n').trim();
+      if (joined) parts.push(`<div class="tl-sum">${formatInlineRich(joined, node, allCorrs)}</div>`);
+      buf.length = 0;
+    };
+    const flushList = () => {
+      if (!listBuf.length) return;
+      parts.push(`<ul class="tl-list">${listBuf.map(item => `<li>${formatInlineRich(item, node, allCorrs)}</li>`).join('')}</ul>`);
+      listBuf.length = 0;
+    };
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        flushBuf();
+        flushList();
+        continue;
+      }
+      if (/^>\s*/.test(trimmed)) {
+        flushBuf();
+        flushList();
+        const qText = trimmed.replace(/^>\s*/, '').trim();
+        if (qText) parts.push(`<blockquote class="tl-quote"><div class="tl-quote-in">${formatInlineRich(qText, node, allCorrs)}</div></blockquote>`);
+      } else if (/^[-•]\s+/.test(trimmed)) {
+        flushBuf();
+        listBuf.push(trimmed.replace(/^[-•]\s+/, '').trim());
+      } else {
+        flushList();
+        buf.push(line);
+      }
+    }
+    flushBuf();
+    flushList();
+    return parts.join('');
+  }
+
+  function renderNodeBodyHtml(node, allCorrs) {
+    const parts = [];
+    if (node.conclusion) {
+      parts.push(`<div class="tl-conclusion">${formatInlineRich(node.conclusion, node, allCorrs)}</div>`);
+    }
+    parts.push(renderSummaryWithCorrections(node, allCorrs));
+    const acts = Array.isArray(node.actionItems) ? node.actionItems.filter(a => String(a || '').trim()) : [];
+    if (acts.length) {
+      parts.push(`<ul class="tl-actions">${acts.map(a => `<li>${formatInlineRich(a, node, allCorrs)}</li>`).join('')}</ul>`);
+    }
+    return parts.join('');
+  }
+
+  function syncModeTabs(mode) {
+    const m = mode === 'meeting' ? 'meeting' : 'class';
+    const track = $('cpModeTrack');
+    if (!track) return;
+    track.dataset.active = m;
+    track.querySelectorAll('button[data-mode]').forEach(btn => {
+      const on = btn.dataset.mode === m;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+  }
+
+  function formatThinkingText(state) {
+    if (isChainResting(state)) return '休息中';
+    const bufKws = Array.isArray(state?.buffer?.keywords) ? state.buffer.keywords : [];
+    const cleaned = bufKws.map(k => String(k || '').trim()).filter(Boolean).slice(0, 3);
+    return cleaned.length ? cleaned.join(' · ') : '思考中...';
+  }
+
+  function buildThinkRollHtml(text, prevText = '') {
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!reduced && prevText && prevText !== text) {
+      return `<span class="think-roll is-rolling" aria-live="polite"><span class="think-line out" aria-hidden="true">${esc(prevText)}</span><span class="think-line in">${esc(text)}</span></span>`;
+    }
+    return `<span class="think-roll" aria-live="polite"><span class="think-line current">${esc(text)}</span></span>`;
+  }
+
+  function scheduleThinkRollSettle(rollEl, text) {
+    clearTimeout(thinkRollTimer);
+    thinkRollTimer = setTimeout(() => {
+      thinkRollTimer = 0;
+      if (!rollEl || !rollEl.isConnected) return;
+      rollEl.classList.remove('is-rolling');
+      rollEl.innerHTML = `<span class="think-line current">${esc(text)}</span>`;
+    }, 460);
+  }
+
+  function computeNodesSig(nodes, allCorrs) {
+    const corrs = allCorrs.map(c => `${c?.id}:${c?.reverted ? 1 : 0}`);
+    return JSON.stringify([nodes.map(n => [
+      n.id, n.mode, n.level, n.title, n.conclusion, n.content, n.summary,
+      n.actionItems, !!n.starred, !!n.confused, n.tStart, n.tEnd, n.updatedAt || 0
+    ]), corrs]);
+  }
+
+  function renderChain() {
+    const body = $('cpBody');
+    syncModeTabs(chainState?.mode);
+    const nodes = Array.isArray(chainState.nodes) ? chainState.nodes : [];
+    const allCorrs = Array.isArray(chainState.corrections) ? chainState.corrections : [];
+    const nodesSig = computeNodesSig(nodes, allCorrs);
+    const resting = isChainResting(chainState);
+    const thinkText = formatThinkingText(chainState);
+    const prevThinkText = lastThinkText;
+    if (body.childElementCount > 0 && nodesSig === lastNodesSig) {
+      if (prevThinkText === thinkText && lastResting === resting) return;
+      const listenRow = body.querySelector('.tl-item.listening');
+      if (listenRow) listenRow.classList.toggle('is-resting', resting);
+      const orbEl = body.querySelector('.think-orb');
+      if (orbEl) orbEl.dataset.resting = resting ? '1' : '0';
+      lastResting = resting;
+      startThinkOrbLoop();
+      const rollEl = body.querySelector('.think-roll');
+      if (rollEl && prevThinkText !== thinkText) {
+        const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        clearTimeout(thinkRollTimer);
+        if (reduced || !prevThinkText) {
+          rollEl.classList.remove('is-rolling');
+          rollEl.innerHTML = `<span class="think-line current">${esc(thinkText)}</span>`;
+        } else {
+          rollEl.classList.add('is-rolling');
+          rollEl.innerHTML = `<span class="think-line out" aria-hidden="true">${esc(prevThinkText)}</span><span class="think-line in">${esc(thinkText)}</span>`;
+          scheduleThinkRollSettle(rollEl, thinkText);
+        }
+        lastThinkText = thinkText;
+      }
+      return;
+    }
+
+    const trackNew = seenNodeIds instanceof Set;
+    const html = nodes.map(n => {
+      const ts = n.tStart != null ? `${fmt(n.tStart)}${n.tEnd != null ? ' — ' + fmt(n.tEnd) : ''}` : '';
+      const isNewNode = trackNew && n.id && !seenNodeIds.has(n.id);
+      const prevUpd = seenNodeUpdates.get(n.id);
+      const isUpdatedNode = trackNew && !isNewNode && n.updatedAt && prevUpd !== n.updatedAt;
+      const lvl = n.mode === 'meeting' ? 1 : Math.max(1, Math.min(3, Number(n.level) || 1));
+      return `<article class="tl-item${isNewNode ? ' tl-new' : ''}${isUpdatedNode ? ' tl-updated' : ''}" data-nid="${esc(n.id)}" data-level="${lvl}">
+        <span class="tl-line" aria-hidden="true"></span>
+        <span class="tl-dot" aria-hidden="true"></span>
+        <div class="tl-card">
+          <div class="tl-head">
+            <span class="tl-time">${esc(ts)}</span>
+            <span class="tl-sp"></span>
+            <button type="button" class="tl-mark star ${n.starred ? 'on' : ''}" data-act="starred" title="标记重点">★</button>
+            <button type="button" class="tl-mark q ${n.confused ? 'on' : ''}" data-act="confused" title="标记疑问">？</button>
+          </div>
+          <div class="tl-body">
+            <div class="tl-title">${esc(n.title || '')}</div>
+            ${renderNodeBodyHtml(n, allCorrs)}
+          </div>
+        </div>
+      </article>`;
+    }).join('');
+
+    const animateThink = body.childElementCount > 0 && !!prevThinkText && prevThinkText !== thinkText;
+    const listen = `<div class="tl-item listening${resting ? ' is-resting' : ''}">
+      <span class="tl-dot listen" aria-hidden="true">${buildThinkOrbSvg(resting)}</span>
+      <div class="tl-listen-label">${buildThinkRollHtml(thinkText, animateThink ? prevThinkText : '')}</div>
+    </div>`;
+
+    if (!(seenNodeIds instanceof Set)) seenNodeIds = new Set();
+    for (const n of nodes) {
+      if (n.id) {
+        seenNodeIds.add(n.id);
+        if (n.updatedAt) seenNodeUpdates.set(n.id, n.updatedAt);
+      }
+    }
+
+    lastNodesSig = nodesSig;
+    lastThinkText = thinkText;
+    lastResting = resting;
+    const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 64;
+    body.innerHTML = html + listen;
+    if (animateThink) {
+      const rollEl = body.querySelector('.think-roll');
+      if (rollEl) scheduleThinkRollSettle(rollEl, thinkText);
+    }
+    startThinkOrbLoop();
+    if (nearBottom) body.scrollTop = body.scrollHeight;
+  }
+
+  async function loadLive() {
+    try {
+      const d = await api('/api/thought_chain/live');
+      if (d) {
+        chainState = d;
+        renderChain();
+      }
+    } catch (_) {}
+  }
+
+  async function syncStatus() {
+    try {
+      const st = await api('/api/status');
+      const rec = st.state === 'recording' || st.state === 'paused';
+      if (st.state === 'idle') {
+        sendShell('close');
+      } else if (rec && !document.hidden) {
+        // 兜底同步实时纪要状态，避免窗口切出/隐藏恢复后漏掉事件卡在旧状态
+        await loadLive();
+      }
+      return rec;
+    } catch (_) { return true; }
+  }
+
+  async function pollEvents() {
+    try {
+      const d = await api('/api/events?after=' + lastSeq);
+      if (d && Number.isFinite(d.seq)) lastSeq = d.seq;
+      const evs = (d && Array.isArray(d.events)) ? d.events : [];
+      let dirty = false;
+      for (const e of evs) {
+        if (e && typeof e.type === 'string' && e.type.startsWith('chain_')) {
+          dirty = true;
+          if (e.type === 'chain_error' && e.err) showToast(e.err);
+        }
+      }
+      if (dirty) await loadLive();
+    } catch (_) {}
+  }
+
+  $('cpBody').addEventListener('click', async e => {
+    const corr = e.target.closest('.corr-word');
+    if (corr) {
+      e.stopPropagation();
+      corrTarget = { nodeId: corr.dataset.nid, corrId: corr.dataset.cid, to: corr.dataset.to, from: corr.dataset.from };
+      const r = corr.getBoundingClientRect();
+      $('corrOrig').textContent = `原词：${corrTarget.from || '—'}`;
+      const inp = $('corrInput');
+      if (inp) inp.value = corrTarget.to || '';
+      const pop = $('corrPop');
+      pop.classList.add('show');
+      const pw = pop.offsetWidth || 228, ph = pop.offsetHeight || 104;
+      const left = Math.min(window.innerWidth - pw - 8, Math.max(8, r.left));
+      const top = r.top - ph - 8 >= 44 ? r.top - ph - 8 : Math.min(window.innerHeight - ph - 8, r.bottom + 8);
+      pop.style.left = left + 'px';
+      pop.style.top = Math.max(8, top) + 'px';
+      if (inp) { inp.focus(); inp.select(); }
+      return;
+    }
+    const btn = e.target.closest('.tl-mark');
+    if (!btn) return;
+    const card = btn.closest('.tl-item');
+    const nid = card?.dataset.nid;
+    if (!nid) return;
+    const act = btn.dataset.act;
+    const on = !btn.classList.contains('on');
+    btn.classList.toggle('on', on);
+    try {
+      await api('/api/thought_chain/mark', {node_id: nid, [act]: on});
+    } catch (_) {}
+  });
+
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#corrPop')) $('corrPop').classList.remove('show');
+  });
+  async function saveCorrEdit() {
+    if (!corrTarget) return false;
+    const nextVal = ($('corrInput')?.value || '').trim();
+    if (!nextVal) { showToast('修正词不能为空'); return false; }
+    $('corrPop').classList.remove('show');
+    if (nextVal === corrTarget.to) return true;
+    try {
+      const r = await api('/api/thought_chain/correction/update', { correction_id: corrTarget.corrId, fixed: nextVal });
+      if (r && r.ok) {
+        corrTarget.to = nextVal;
+        await loadLive();
+        showToast('已修改');
+        return true;
+      }
+      showToast((r && r.error) || '修改失败');
+    } catch (_) { showToast('修改失败'); }
+    return false;
+  }
+  $('corrSave').onclick = saveCorrEdit;
+  $('corrInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); saveCorrEdit(); }
+    else if (e.key === 'Escape') { $('corrPop').classList.remove('show'); }
+  });
+  $('corrRevert').onclick = async () => {
+    if (!corrTarget) return;
+    $('corrPop').classList.remove('show');
+    try { await api('/api/thought_chain/correction/revert', {correction_id: corrTarget.corrId, revert: true}); await loadLive(); } catch (_) {}
+  };
+  $('corrSync').onclick = async () => {
+    if (!corrTarget) return;
+    const edited = ($('corrInput')?.value || '').trim();
+    const word = edited || corrTarget.to;
+    if (edited && edited !== corrTarget.to) {
+      await saveCorrEdit();
+    } else {
+      $('corrPop').classList.remove('show');
+    }
+    try {
+      const r = await api('/api/thought_chain/hotword_sync', {words: [word]});
+      showToast(r.ok ? '已加入热词库' : (r.error || '加入失败'));
+    } catch (_) {}
+  };
+
+  $('btnPin').onclick = () => {
+    pinned = !pinned;
+    $('btnPin').classList.toggle('on', pinned);
+    $('btnPin').setAttribute('aria-pressed', String(pinned));
+    sendShell('pin?on=' + (pinned ? '1' : '0'));
+  };
+  $('btnHandle').onclick = () => sendShell('handle?on=1');
+  $('microStrip').onclick = () => sendShell('handle?on=0');
+  $('btnDock').onclick = () => sendShell('dock');
+  $('cpModeTrack').addEventListener('click', async e => {
+    const btn = e.target.closest('button[data-mode]');
+    if (!btn) return;
+    const nextMode = btn.dataset.mode === 'meeting' ? 'meeting' : 'class';
+    if (chainState?.mode === nextMode) return;
+    syncModeTabs(nextMode);
+    chainState = { ...(chainState || {}), mode: nextMode };
+    try {
+      const r = await api('/api/thought_chain/mode', { mode: nextMode });
+      if (r && r.chain) {
+        chainState = r.chain;
+        renderChain();
+      }
+      showToast(nextMode === 'meeting' ? '已切换为会议纪要模式' : '切换到课堂模式了');
+    } catch (_) {}
+  });
+
+  window.tingdaoCompanion = {
+    setPinned(on) {
+      pinned = !!on;
+      $('btnPin').classList.toggle('on', pinned);
+      $('btnPin').setAttribute('aria-pressed', String(pinned));
+    },
+    setHandle(on, side) {
+      document.body.classList.toggle('micro-handle', !!on);
+      if (side === 'left' || side === 'right') {
+        document.body.dataset.handleSide = side;
+      }
+      if (!on) {
+        loadLive();
+        startThinkOrbLoop();
+      }
+    }
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      loadLive();
+      startThinkOrbLoop();
+    }
+  });
+  window.addEventListener('focus', () => {
+    loadLive();
+    startThinkOrbLoop();
+  });
+
+  loadLive();
+  syncStatus();
+  setInterval(pollEvents, 650);
+  setInterval(syncStatus, 1500);
+</script>
+</body>
+</html>

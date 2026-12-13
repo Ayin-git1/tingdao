@@ -19,3 +19,7 @@ test('returning before the close delay keeps the panel open',()=>{const h=setup(
 
 test('layout-generated pointerenter cannot reopen a closing panel',()=>{const h=setup();h.c.musicSetOpen(true);h.flush();h.c.musicSetOpen(false);for(let i=0;i<5;i++){h.$('musicBookmark').events.pointerenter?.();h.$('musicPanel').events.pointerenter();h.flush();h.timers();assert.equal(h.$('musicPanel').classList.contains('open'),false);}h.$('musicBookmark').events.pointermove?.();h.flush();assert.equal(h.$('musicPanel').classList.contains('open'),true);});
 test('expanded music bookmark retains its hover hit area',()=>{assert.doesNotMatch(html,/#musicBookmark\[aria-expanded="true"\]\{pointer-events:none;/);});
+test('playlist scrollbar reserves a right gutter so it never covers the drag grip',()=>{
+  assert.match(html,/#musicPanel \.tracks\{[^}]*margin-right:-26px;[^}]*padding-right:26px;/);
+  assert.match(html,/#musicPanel \.playlist\.open\{max-height:370px;\}/);
+});

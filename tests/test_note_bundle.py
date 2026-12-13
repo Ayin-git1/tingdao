@@ -105,6 +105,23 @@ class NoteBundleTests(unittest.TestCase):
                 self.assertEqual((actual / f).read_bytes(), (self.d / f).read_bytes())
             self.assertTrue((actual / 'transcript.md').read_text().startswith('# ' + name))
 
+    def test_export_and_import_preserve_minutes_folder(self):
+        minutes_dir = self.d / 'minutes'
+        minutes_dir.mkdir()
+        minutes_payload = {'version': 1, 'mode': 'meeting', 'nodes': [{'id': 'n1', 'title': '议题一', 'content': '已敲定方案。'}]}
+        (minutes_dir / 'minutes.json').write_text(json.dumps(minutes_payload, ensure_ascii=False), encoding='utf-8')
+        self.export()
+        with zipfile.ZipFile(self.zip) as z:
+            self.assertIn('课程/minutes/minutes.json', z.namelist())
+            self.assertEqual(json.loads(z.read('课程/minutes/minutes.json'))['nodes'][0]['title'], '议题一')
+        res = self.ns['import_note_bundle'](self.zip, self.dest)
+        imported_dir = self.dest / res['ids'][0]['id']
+        self.assertTrue((imported_dir / 'minutes' / 'minutes.json').is_file())
+        self.assertEqual(
+            json.loads((imported_dir / 'minutes' / 'minutes.json').read_text(encoding='utf-8'))['mode'],
+            'meeting',
+        )
+
     def test_rejects_missing_disclaimer_tampering_and_unsafe_paths_without_writes(self):
         for mutation in [lambda f: f.pop('免责声明.txt', None),
                          lambda f: f.__setitem__('课程/audio.wav', b'corrupt'),
@@ -318,7 +335,7 @@ class NoteBundleIntegrationTests(unittest.TestCase):
         tree = ast.parse(Path('app.py').read_text())
         cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'App')
         methods = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in
-                   {'rename', '_rename_on_disk', 'import_note_bundle', 'export_sessions', 'pick_note_bundle'}]
+                   {'rename', '_rename_on_disk', '_sync_renamed_files', 'import_note_bundle', 'export_sessions', 'pick_note_bundle'}]
         exec(compile(ast.Module(body=methods, type_ignores=[]), 'app.py', 'exec'), ns)
         obj = type('Harness', (), {n.name: ns[n.name] for n in methods})()
         obj.lock = threading.RLock()

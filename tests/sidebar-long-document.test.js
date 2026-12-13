@@ -45,8 +45,8 @@ test('home cards stay visible while the sidebar pushes, then slide to the new co
   assert.doesNotMatch(html, /#hpGrid\{opacity:0;\}|#hpGrid > \*\{opacity:0;\}|sk-home/);
   // 起步就排成落定后的列数/卡宽, 卡片与侧栏同曲线同时长过渡过去, 不被硬挤
   assert.match(html, /function freezeHomeGrid\(grid\)\{[\s\S]*?showing \? -291 : 291/);
-  assert.match(html, /toggle\('sidehide'\);\s*flipHomeGrid\(580, \[\.32,0,\.14,1\]\)/);
-  assert.match(html, /remove\('sidehide'\);\s*flipHomeGrid\(520, \[\.16,1,\.3,1\]\)/);
+  assert.match(html, /toggle\('sidehide'\);\s*const dur = hiding \? 280 : 360;\s*flipHomeGrid\(dur, \[\.22,1,\.36,1\]\)/);
+  assert.match(html, /remove\('sidehide'\);\s*flipHomeGrid\(380, \[\.22,1,\.36,1\]\)/);
   // 卡片坐标每帧由 rAF 按网格原点反推, 不交给合成器线程的 WAAPI(会和主区左缘错帧)
   assert.doesNotMatch(html.match(/function flipHomeGrid[\s\S]*?\n\}/)[0], /\.animate\(/);
   assert.match(html, /classList\.remove\('side-skel'\);\s*releaseHomeGrid\(\);/);

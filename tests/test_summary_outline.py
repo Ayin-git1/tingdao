@@ -17,7 +17,8 @@ class SummaryOutlineTests(unittest.TestCase):
         wanted = {"fmt_ts", "clean_uploaded_transcript", "summary_transcript",
                   "outline_transcript", "parse_summary_outline",
                   "run_outline_windows", "outline_rows",
-                  "chapter_digest", "merge_outline_chapters", "title_anchored"}
+                  "chapter_digest", "merge_outline_chapters", "title_anchored",
+                  "outline_hierarchy_input", "apply_outline_hierarchy"}
         nodes = [node for node in tree.body
                  if isinstance(node, ast.FunctionDef) and node.name in wanted]
         namespace = {"re": re, "clean_uploaded_transcript": lambda text: text,
@@ -30,6 +31,8 @@ class SummaryOutlineTests(unittest.TestCase):
         cls.run_outline_windows = staticmethod(namespace["run_outline_windows"])
         cls.chapter_digest = staticmethod(namespace["chapter_digest"])
         cls.merge_outline_chapters = staticmethod(namespace["merge_outline_chapters"])
+        cls.outline_hierarchy_input = staticmethod(namespace["outline_hierarchy_input"])
+        cls.apply_outline_hierarchy = staticmethod(namespace["apply_outline_hierarchy"])
 
         app_node = next(node for node in tree.body
                         if isinstance(node, ast.ClassDef) and node.name == "App")
@@ -49,6 +52,8 @@ class SummaryOutlineTests(unittest.TestCase):
             "run_outline_windows": cls.run_outline_windows,
             "chapter_digest": cls.chapter_digest,
             "merge_outline_chapters": cls.merge_outline_chapters,
+            "outline_hierarchy_input": cls.outline_hierarchy_input,
+            "apply_outline_hierarchy": cls.apply_outline_hierarchy,
             "OUTLINE_WINDOW_CHARS": 25000,
             "outline_rows": namespace["outline_rows"],
             "cloud_think_off_for": lambda *_args, **_kwargs: None,
@@ -66,7 +71,8 @@ class SummaryOutlineTests(unittest.TestCase):
              cls.start_namespace)
         cls.start_summary = staticmethod(cls.start_namespace["cloud_summary"])
 
-    def run_summary_job(self, responses, segments=None, cfg=None, capture_options=False):
+    def run_summary_job(self, responses, segments=None, cfg=None, capture_options=False,
+                        stages=None, emits=None):
         calls = []
         options = []
 
@@ -74,6 +80,8 @@ class SummaryOutlineTests(unittest.TestCase):
             calls.append(messages)
             options.append((dict(call_cfg), kwargs))
             response = responses[len(calls) - 1]
+            if callable(response):
+                response = response(calls, messages)
             if isinstance(response, Exception):
                 raise response
             return response
@@ -82,8 +90,9 @@ class SummaryOutlineTests(unittest.TestCase):
             def _ck(self, sid):
                 return lambda: None
 
-            def stage(self, *_args, **_kwargs):
-                pass
+            def stage(self, *args, **kwargs):
+                if stages is not None:
+                    stages.append((args, kwargs))
 
             def tokens(self, _n):
                 pass
@@ -91,8 +100,9 @@ class SummaryOutlineTests(unittest.TestCase):
             def _write_md(self, *_args, **_kwargs):
                 pass
 
-            def emit(self, **_kwargs):
-                pass
+            def emit(self, **kwargs):
+                if emits is not None:
+                    emits.append(kwargs)
 
         self.method_namespace["cloud_chat"] = fake_cloud_chat
         with tempfile.TemporaryDirectory() as tmp:
@@ -113,6 +123,7 @@ class SummaryOutlineTests(unittest.TestCase):
         calls, _saved = self.run_summary_job([
             "# 全篇概括\n\n完整摘要",
             "<outline>\n[00:00] H1 全文主题\n[20:01] H2 后半段\n</outline>",
+            "<outline>\n[1] H1 全文主题\n[2] H2 后半段\n</outline>",
         ], segments=[
             {"t": 0, "text": "前段内容 " + "连续讲解 " * 3000},
             {"t": 1201, "text": tail},
@@ -138,14 +149,19 @@ class SummaryOutlineTests(unittest.TestCase):
         self.assertNotIn("旧错误摘要", calls[1][1]["content"])
 
     def test_summary_and_outline_use_independent_model_requests(self):
+        stages = []
         calls, saved = self.run_summary_job([
             "# 全篇概括\n\n一句话主题\n\n- 关键结论",
             "<outline>\n[00:00] H1 开场主题\n[01:05] H2 第二部分\n</outline>",
-        ])
+            "<outline>\n[1] H1 开场主题\n[2] H2 第二部分\n</outline>",
+        ], stages=stages)
 
-        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual([kw.get("step") for _args, kw in stages], ["sum", "ol"])
         summary_system = calls[0][0]["content"]
         outline_system = calls[1][0]["content"]
+        review_system = calls[2][0]["content"]
+        review_user = calls[2][1]["content"]
         self.assertNotIn("保留说话人区分", summary_system)
         self.assertIn("不写是谁讲的", summary_system)
         self.assertIn("不写谁在讲", outline_system)
@@ -174,6 +190,16 @@ class SummaryOutlineTests(unittest.TestCase):
         self.assertNotIn("另起一个标题", outline_user)
         # 间隔数字会让模型凑行号，不能再出现
         self.assertNotIn("不超过", outline_user)
+        self.assertIn("重新检查下面这份目录的结构", review_system)
+        self.assertIn("格式要求", review_system)
+        self.assertIn("<outline>", review_system)
+        self.assertIn("H1/H2/H3", review_system)
+        self.assertIn("并列或同类的内容应放在同一层级", review_system)
+        self.assertIn("禁止输出解释", review_system)
+        self.assertNotIn("案例一", review_system)
+        self.assertNotIn("塔罗", review_system)
+        self.assertTrue(review_user.startswith("[1] H1 开场主题\n  [2] H2 第二部分\n\n"))
+        self.assertIn("<outline>...</outline>", review_user)
         self.assertEqual(saved["summary"], "# 全篇概括\n\n一句话主题\n\n- 关键结论")
         self.assertEqual(saved["outline"], [
             {"t": 0.0, "level": 1, "title": "开场主题"},
@@ -184,6 +210,7 @@ class SummaryOutlineTests(unittest.TestCase):
         _calls, saved = self.run_summary_job([
             "# 全篇概括\n\n一句话主题",
             "<outline>\n[00:00] 开场主题\n[01:05] 第二部分\n</outline>",
+            "<outline>\n[1] H1 开场主题\n[2] H2 第二部分\n</outline>",
         ])
 
         self.assertNotIn("summary_error", saved)
@@ -199,7 +226,8 @@ class SummaryOutlineTests(unittest.TestCase):
         try:
             _calls, _saved, options = self.run_summary_job([
                 "# 全篇概括\n\n一句话主题",
-                "<outline>\n[00:00] H1 开场主题\n</outline>",
+                "<outline>\n[00:00] H1 开场主题\n[01:05] H2 第二部分\n</outline>",
+                "<outline>\n[1] H1 开场主题\n[2] H2 第二部分\n</outline>",
             ], cfg={
                 "provider": "test", "model": "refine-model", "chat_think": True,
                 "summary_model": "summary-model", "summary_think": False,
@@ -209,9 +237,9 @@ class SummaryOutlineTests(unittest.TestCase):
             self.method_namespace["cloud_think_off_for"] = lambda *_args, **_kwargs: None
 
         self.assertEqual([cfg["model"] for cfg, _kwargs in options],
-                         ["summary-model", "summary-model"])
+                         ["summary-model", "summary-model", "summary-model"])
         self.assertEqual([kwargs["think_off"] for _cfg, kwargs in options],
-                         [True, True])
+                         [True, True, True])
         self.assertEqual(think_args, [("test", "summary-model", False)])
         self.assertTrue(all("额外保留行动项" in messages[0]["content"]
                             for messages in _calls))
@@ -561,6 +589,11 @@ class SummaryOutlineTests(unittest.TestCase):
                 n = len(re.findall(r"(?m)^\[\d+\]", user))
                 return "<labels>\n" + "\n".join(
                     f"[{k}] {'附' if k == 2 else '主'}" for k in range(1, n + 1)) + "\n</labels>"
+            if "重新检查下面这份目录的结构" in system:
+                return "<outline>\n" + "\n".join(
+                    line.strip() for line in user.splitlines()
+                    if re.match(r"^\s*\[\d+\]\s+H[1-3]\s+", line)
+                ) + "\n</outline>"
             body = [l for l in user.splitlines() if re.match(r"\[\d+\]", l)]
             first = int(re.match(r"\[(\d+)\]", body[0]).group(1))
             return (f"<outline>\n[{first}] H1 {first}号章\n[{first + 1}] H2 点\n"
@@ -602,9 +635,12 @@ class SummaryOutlineTests(unittest.TestCase):
 
         windows = [c for c in calls if "写目录" in c[0]]
         merges = [c for c in calls if "逐章拿它" in c[0]]
+        reviews = [c for c in calls if "重新检查下面这份目录的结构" in c[0]]
         self.assertEqual(len(merges), 1)
+        self.assertEqual(len(reviews), 1)
         self.assertIn("    - 点", merges[0][1])          # 只给标题，不给原文
         self.assertIn("merge", raw)
+        self.assertIn("review", raw)
         self.assertGreater(len(windows), 1)
         # 每窗都用短稿那份原提示词，后续窗带前文大章
         self.assertTrue(all(s == windows[0][0] for s, _u in windows))
@@ -678,6 +714,269 @@ class SummaryOutlineTests(unittest.TestCase):
         self.assertEqual(usage["completion_tokens"], 42)
         self.assertGreater(calls[0][0], 0)              # 思考阶段就开始计数
         self.assertEqual(calls[-1], (0, 42))            # 收完用实数校正
+
+    def test_outline_hierarchy_input_formats_indices_and_indentation(self):
+        formatted = self.outline_hierarchy_input([
+            {"t": 0.0, "level": 1, "title": "案例一"},
+            {"t": 10.0, "level": 2, "title": "背景"},
+            {"t": 20.0, "level": 3, "title": "细节"},
+            {"t": 30.0, "level": 1, "title": "案例二"},
+        ])
+        self.assertEqual(
+            formatted,
+            "[1] H1 案例一\n  [2] H2 背景\n    [3] H3 细节\n[4] H1 案例二",
+        )
+
+    def test_apply_outline_hierarchy_fixes_parallel_cases_nested_under_first_case(self):
+        flat_cases = [
+            {"t": 0.0, "level": 1, "title": "案例一 职场沟通"},
+            {"t": 60.0, "level": 2, "title": "案例二 亲密关系"},
+            {"t": 120.0, "level": 2, "title": "案例三 亲子互动"},
+        ]
+        fixed = self.apply_outline_hierarchy(
+            flat_cases,
+            "<outline>\n[1] H1 案例一 职场沟通\n[2] H1 案例二 亲密关系\n[3] H1 案例三 亲子互动\n</outline>",
+        )
+        self.assertEqual(fixed, [
+            {"t": 0.0, "level": 1, "title": "案例一 职场沟通"},
+            {"t": 60.0, "level": 1, "title": "案例二 亲密关系"},
+            {"t": 120.0, "level": 1, "title": "案例三 亲子互动"},
+        ])
+        self.assertEqual([x["level"] for x in flat_cases], [1, 2, 2])
+
+        nested_cases = [
+            {"t": 0.0, "level": 1, "title": "实战案例"},
+            {"t": 10.0, "level": 2, "title": "案例一"},
+            {"t": 20.0, "level": 3, "title": "背景"},
+            {"t": 30.0, "level": 3, "title": "案例二"},
+            {"t": 40.0, "level": 3, "title": "案例三"},
+        ]
+        fixed_nested = self.apply_outline_hierarchy(
+            nested_cases,
+            "<outline>\n[1] H1 实战案例\n[2] H2 案例一\n[3] H3 背景\n[4] H2 案例二\n[5] H2 案例三\n</outline>",
+        )
+        self.assertEqual(
+            [(o["t"], o["level"], o["title"]) for o in fixed_nested],
+            [
+                (0.0, 1, "实战案例"),
+                (10.0, 2, "案例一"),
+                (20.0, 3, "背景"),
+                (30.0, 2, "案例二"),
+                (40.0, 2, "案例三"),
+            ],
+        )
+
+    def test_apply_outline_hierarchy_enforces_invariants_and_tolerates_variants(self):
+        original = [
+            {"t": 0.0, "level": 1, "title": "H1N1 概述"},
+            {"t": 15.0, "level": 2, "title": "一级市场分析"},
+            {"t": 30.0, "level": 2, "title": "案例二"},
+            {"t": 45.0, "level": 2, "title": "案例三"},
+            {"t": 60.0, "level": 3, "title": "细节"},
+        ]
+        # 无法解析出任何层级时原样返回同一个对象
+        self.assertIs(self.apply_outline_hierarchy(original, "纯说明文本，无目录行"), original)
+        self.assertIs(self.apply_outline_hierarchy(original, "<outline>\n[1] H1N1 概述\n[2] 一级市场分析\n</outline>"), original)
+
+        # 多 <outline> 取最后一个；支持列表/粗体/中文层级/前置 #/表格/无标题简写/越界编号忽略
+        reply = (
+            "<outline>\n[1] H2 旧草稿\n</outline>\n"
+            "修正版：\n"
+            "<outline>\n"
+            "- **[1]** H2 H1N1 概述\n"
+            "2. [2] 三级：一级市场分析\n"
+            "## [3] 案例二\n"
+            "| [4] | H1 | 案例三 |\n"
+            "[5] H4\n"
+            "[99] H1 越界忽略\n"
+            "</outline>"
+        )
+        updated = self.apply_outline_hierarchy(original, reply)
+        self.assertEqual([o["level"] for o in updated], [1, 2, 2, 1, 2])
+        self.assertEqual([o["t"] for o in updated], [0.0, 15.0, 30.0, 45.0, 60.0])
+        self.assertEqual([o["title"] for o in updated], [o["title"] for o in original])
+
+    def test_silent_hierarchy_review_applies_second_pass_without_ui_stage(self):
+        stages = []
+        segments = [
+            {"t": 0.0, "text": "案例一背景"},
+            {"t": 10.0, "text": "案例一细节"},
+            {"t": 20.0, "text": "案例二开始"},
+            {"t": 30.0, "text": "案例三开始"},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            session_dir = Path(tmp)
+            session = session_dir / "session.json"
+            session.write_text(json.dumps({"segments": segments}, ensure_ascii=False), encoding="utf-8")
+
+            calls = []
+
+            def fake_cloud_chat(_cfg, messages, **_kwargs):
+                calls.append(messages)
+                system = messages[0]["content"]
+                if "写摘要" in system:
+                    return "# 全篇概括\n\n核心总结"
+                if "写目录" in system:
+                    return (
+                        "<outline>\n"
+                        "[1] H1 案例一\n"
+                        "[2] H2 案例一细节\n"
+                        "[3] H2 案例二\n"
+                        "[4] H2 案例三\n"
+                        "</outline>"
+                    )
+                if "逐章拿它" in system:
+                    return "<labels>\n[1] 主\n[2] 附\n[3] 附\n</labels>"
+                if "重新检查下面这份目录的结构" in system:
+                    return (
+                        "<outline>\n"
+                        "[1] H1 案例一\n"
+                        "[2] H2 案例一细节\n"
+                        "[3] H1 案例二\n"
+                        "[4] H1 案例三\n"
+                        "</outline>"
+                    )
+                raise AssertionError(f"unexpected system prompt: {system}")
+
+            class DummyApp:
+                def _ck(self, _sid):
+                    return lambda: None
+
+                def stage(self, *args, **kwargs):
+                    stages.append((args, kwargs))
+
+                def tokens(self, _n):
+                    pass
+
+                def _write_md(self, *_args, **_kwargs):
+                    pass
+
+                def emit(self, **_kwargs):
+                    pass
+
+            self.method_namespace["cloud_chat"] = fake_cloud_chat
+            self.cloud_summary_bg(DummyApp(), session_dir, {"provider": "test", "model": "test-model"})
+            saved = json.loads(session.read_text(encoding="utf-8"))
+            raw = json.loads((session_dir / "outline_raw.json").read_text(encoding="utf-8"))
+
+        self.assertEqual([kw.get("step") for _args, kw in stages], ["sum", "ol"])
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(saved["outline"], [
+            {"t": 0.0, "level": 1, "title": "案例一"},
+            {"t": 10.0, "level": 2, "title": "案例一细节"},
+            {"t": 20.0, "level": 1, "title": "案例二"},
+            {"t": 30.0, "level": 1, "title": "案例三"},
+        ])
+        self.assertIn("review", raw)
+
+        # 同时验证经 merge_outline_chapters 把「案例二/案例三」错误折入「案例一」H2 后，二次验证仍能拉平
+        stages.clear()
+        calls.clear()
+        with tempfile.TemporaryDirectory() as tmp2:
+            session_dir = Path(tmp2)
+            session = session_dir / "session.json"
+            session.write_text(json.dumps({"segments": segments}, ensure_ascii=False), encoding="utf-8")
+
+            def fake_cloud_chat_merged(_cfg, messages, **_kwargs):
+                calls.append(messages)
+                system = messages[0]["content"]
+                if "写摘要" in system:
+                    return "# 全篇概括\n\n核心总结"
+                if "写目录" in system:
+                    return "<outline>\n[1] H1 案例一\n[2] H1 案例二\n[3] H1 案例三\n</outline>"
+                if "逐章拿它" in system:
+                    return "<labels>\n[1] 主\n[2] 附\n[3] 附\n</labels>"
+                if "重新检查下面这份目录的结构" in system:
+                    self.assertIn("  [2] H2 案例二\n  [3] H2 案例三", messages[1]["content"])
+                    return "<outline>\n[1] H1 案例一\n[2] H1 案例二\n[3] H1 案例三\n</outline>"
+                raise AssertionError(f"unexpected system prompt: {system}")
+
+            class DummyApp2:
+                def _ck(self, _sid):
+                    return lambda: None
+
+                def stage(self, *args, **kwargs):
+                    stages.append((args, kwargs))
+
+                def tokens(self, _n):
+                    pass
+
+                def _write_md(self, *_args, **_kwargs):
+                    pass
+
+                def emit(self, **_kwargs):
+                    pass
+
+            self.method_namespace["cloud_chat"] = fake_cloud_chat_merged
+            self.cloud_summary_bg(DummyApp2(), session_dir, {"provider": "test", "model": "test-model"})
+            saved2 = json.loads(session.read_text(encoding="utf-8"))
+
+        self.assertEqual([kw.get("step") for _args, kw in stages], ["sum", "ol", "merge"])
+        self.assertEqual(saved2["outline"], [
+            {"t": 0.0, "level": 1, "title": "案例一"},
+            {"t": 10.0, "level": 1, "title": "案例二"},
+            {"t": 20.0, "level": 1, "title": "案例三"},
+        ])
+
+    def test_silent_hierarchy_review_fallback_and_cancel(self):
+        segments = [{"t": 0.0, "text": "案例一"}, {"t": 10.0, "text": "案例二"}]
+        emits = []
+        _calls, saved = self.run_summary_job([
+            "# 摘要\n\n主题",
+            "<outline>\n[1] H1 案例一\n[2] H2 案例二\n</outline>",
+            RuntimeError("网络超时"),
+        ], segments=segments, emits=emits)
+        self.assertNotIn("summary_error", saved)
+        self.assertEqual(saved["outline"], [
+            {"t": 0.0, "level": 1, "title": "案例一"},
+            {"t": 10.0, "level": 2, "title": "案例二"},
+        ])
+        self.assertTrue(emits[-1]["ok"])
+
+        # 复核阶段被用户取消时，不写 session.json 且 emit(cancelled=True)
+        Cancelled = self.method_namespace["Cancelled"]
+        cancelled = set()
+        emits.clear()
+        with tempfile.TemporaryDirectory() as tmp:
+            session_dir = Path(tmp)
+            session = session_dir / "session.json"
+            original_json = json.dumps({"segments": segments}, ensure_ascii=False)
+            session.write_text(original_json, encoding="utf-8")
+
+            def fake_chat_cancel(_cfg, messages, **_kwargs):
+                system = messages[0]["content"]
+                if "写摘要" in system:
+                    return "# 摘要\n\n主题"
+                if "写目录" in system:
+                    return "<outline>\n[1] H1 案例一\n[2] H2 案例二\n</outline>"
+                cancelled.add(session_dir.name)
+                return "<outline>\n[1] H1 案例一\n[2] H1 案例二\n</outline>"
+
+            class CancelApp:
+                def _ck(self, sid):
+                    def check():
+                        if sid in cancelled:
+                            raise Cancelled()
+                    return check
+
+                def stage(self, *_args, **_kwargs):
+                    pass
+
+                def tokens(self, _n):
+                    pass
+
+                def _write_md(self, *_args, **_kwargs):
+                    raise AssertionError("cancelled run must not write markdown")
+
+                def emit(self, **kwargs):
+                    emits.append(kwargs)
+
+            self.method_namespace["cloud_chat"] = fake_chat_cancel
+            self.cloud_summary_bg(CancelApp(), session_dir, {"provider": "test", "model": "test-model"})
+            self.assertEqual(session.read_text(encoding="utf-8"), original_json)
+            self.assertFalse((session_dir / "outline_raw.json").exists())
+            self.assertTrue(emits[-1].get("cancelled"))
+            self.assertFalse(emits[-1].get("ok"))
 
 if __name__ == "__main__":
     unittest.main()
