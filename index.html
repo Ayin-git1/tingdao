@@ -1129,7 +1129,13 @@
         opacity:0; visibility:hidden; pointer-events:none;
         transition:opacity .16s ease,visibility 0s .16s;}
   body.side-skel .skel{opacity:1; visibility:visible; transition:opacity .08s ease-out;}
-  .sk-body{display:block;}
+  .sk-body{display:block; position:relative; overflow:hidden; contain:layout style paint; --sk-shine:rgba(255,255,255,.72);}
+  html[data-appearance="dark"] .sk-body{--sk-shine:rgba(255,255,255,.09);}
+  .sk-body::after{content:''; position:absolute; top:0; bottom:0; left:0; width:240px; pointer-events:none;
+    background:linear-gradient(90deg,transparent,var(--sk-shine) 50%,transparent);
+    transform:translate3d(-240px,0,0); will-change:transform;
+    animation:skelShine 1.5s cubic-bezier(.45,0,.55,1) .25s infinite;
+    animation-play-state:paused;}
   body.home .sk-body{display:none;}
   body.side-skel:not(.home) .sk-body{display:block;}
   /* 主页不盖骨架: 收放期间锁住列数(freezeHomeGrid), 卡片跟主区平滑伸缩, 文字全程可见;
@@ -1137,36 +1143,37 @@
      卡片是玻璃材质, 父级 opacity<1 会让玻璃退化成实心底色。 */
   .sk-body .row{display:grid; grid-template-columns:56px minmax(0,1fr); column-gap:10px; margin:22px 8px 0;}
   .sk-body .blk{display:grid; gap:13px;}
-  /* 杂志感: 直角、稍粗的墨条。每条随机起笔, 从左向右长出来(clip-path 硬边擦开, 不拉伸流光);
-     长出后整片骨架有一道同步扫过的流光 —— 光带按 px 定位, 所有条同一左缘, 光带因此连成一竖排扫过。 */
+  /* 杂志感: 直角、稍粗的墨条。每条随机起笔, 从左向右长出来(clip-path 硬边擦开);
+     流光改为单层 GPU 合成 transform 扫过整片骨架，避免主线程重绘卡顿。 */
   .sk-body .line,.sk-body .tsb{height:12px; border-radius:0;}
   .sk-body .tsb{width:38px; margin-top:1px;}
   .sk-body .line,.sk-body .tsb{
-    --sk-shine:rgba(255,255,255,.72);
     opacity:0; background-color:var(--line);
-    background-image:linear-gradient(90deg,transparent,var(--sk-shine) 50%,transparent);
-    background-size:240px 100%; background-repeat:no-repeat; background-position:-240px 0;
     clip-path:inset(0 100% 0 0);
-    animation:skelWrite var(--duration,220ms) cubic-bezier(.22,.61,.36,1) var(--delay,0ms) both,
-              skelShine 1.5s cubic-bezier(.45,0,.55,1) .25s infinite;
+    animation:skelWrite var(--duration,220ms) cubic-bezier(.22,.61,.36,1) var(--delay,0ms) both;
     animation-play-state:paused;}
-  html[data-appearance="dark"] .sk-body :is(.line,.tsb){--sk-shine:rgba(255,255,255,.09);}
   body.side-skel .sk-body .line,body.side-skel .sk-body .tsb{
-    animation-duration:110ms, 1.5s;
-    animation-delay:calc(var(--delay, 0ms) * .2), .12s;
-    animation-play-state:running;}
-  .transcript-loading .sk-body .line,.transcript-loading .sk-body .tsb{animation-play-state:running;}
+    animation-duration:110ms;
+    animation-delay:calc(var(--delay, 0ms) * .2);
+    animation-play-state:running;
+    will-change:clip-path,opacity;}
+  body.side-skel .sk-body::after{animation-delay:.12s; animation-play-state:running;}
+  .transcript-loading .sk-body .line,.transcript-loading .sk-body .tsb{
+    animation-play-state:running;
+    will-change:clip-path,opacity;}
+  .transcript-loading .sk-body::after{animation-play-state:running;}
   @keyframes skelWrite{
     from{opacity:0; clip-path:inset(0 100% 0 0);}
     35%{opacity:1;}
     to{opacity:1; clip-path:inset(0 0 0 0);}
   }
   @keyframes skelShine{
-    from{background-position:-240px 0;}
-    to{background-position:calc(100vw + 240px) 0;}
+    from{transform:translate3d(-240px,0,0);}
+    to{transform:translate3d(calc(100vw + 240px),0,0);}
   }
   @media(prefers-reduced-motion:reduce){
     .sk-body .line,.sk-body .tsb{animation:skelWrite 1ms both; animation-play-state:paused;}
+    .sk-body::after{display:none; animation:none;}
     body.side-skel .sk-body :is(.line,.tsb),.transcript-loading .sk-body :is(.line,.tsb){animation-play-state:running;}
   }
   /* 骨架期间真内容隐身(保留高度→不跳版), 动画结束再渐显 */
@@ -4936,12 +4943,22 @@ html[data-appearance="dark"] .chain-snap-arc-aura{
 /* 实时纪要微卡呼吸流 */
 .chain-tl-item{position:relative; padding:0 0 14px 0;}
 .chain-tl-item:last-child{padding-bottom:6px;}
-.chain-tl-item.listening{display:flex; align-items:center; gap:4px; padding-top:4px;}
-.chain-tl-item.chain-tl-new{animation:chainNodeIn .44s cubic-bezier(.16,1,.3,1) both;}
+.chain-tl-item.listening{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:16px 10px 10px; text-align:center;}
+.chain-tl-item.chain-tl-new{animation:chainNodeIn .48s cubic-bezier(.16,1,.3,1) both;}
 .chain-tl-item.chain-tl-new .chain-tl-card{animation:chainCardWash 1.15s ease-out both;}
 .chain-tl-item.chain-tl-updated .chain-tl-card{animation:chainCardWash .95s ease-out both;}
-@keyframes chainNodeIn{from{opacity:0; transform:translateY(8px) scale(.985);}to{opacity:1; transform:none;}}
+@keyframes chainNodeIn{from{opacity:0; transform:translateY(14px) scale(.982);}to{opacity:1; transform:translateY(0) scale(1);}}
 @keyframes chainCardWash{0%{border-color:rgba(var(--gd-rgb),.46); box-shadow:0 3px 12px rgba(var(--gd-rgb),.14);}100%{}}
+/* 居中书写笔状态动效：JS 沿精确 SVG 路径采样驱动（笔尖与墨迹 100% 严丝合缝，5 种情绪变种涂鸦） */
+.chain-write-stage{position:relative; width:96px; height:36px; display:flex; align-items:center; justify-content:center; flex:none;}
+.chain-write-svg{width:96px; height:36px; display:block; overflow:visible;}
+.chain-write-trail{fill:none; stroke:var(--gd); stroke-width:1.15; stroke-linecap:round; stroke-linejoin:round; opacity:.34;}
+.chain-write-pen{color:var(--gd); opacity:.86; filter:drop-shadow(0 1px 2px rgba(20,30,45,.08)); will-change:transform, opacity;}
+.chain-tl-item.listening.is-resting .chain-write-pen{color:var(--sub); opacity:.48;}
+.chain-tl-item.listening.is-resting .chain-write-trail{stroke:var(--sub); opacity:.16;}
+@media (prefers-reduced-motion:reduce){
+  .chain-tl-item.chain-tl-new{animation:none;}
+}
 .chain-tl-dot.listen{position:relative; flex:none; width:22px; height:22px; border-radius:50%;
   background:radial-gradient(circle, var(--chain-surface, var(--side)) 56%, transparent 100%);
   box-shadow:none; display:flex; align-items:center; justify-content:center;}
@@ -4991,7 +5008,7 @@ html[data-appearance="dark"] .chain-tl-actions{border-top-color:rgba(255,255,255
 .chain-tl-actions li{position:relative; padding-left:13px; font-size:12.5px; line-height:1.48; color:var(--heading-ink); overflow-wrap:anywhere;}
 .chain-tl-actions li::before{content:""; position:absolute; left:1px; top:7px; width:5px; height:5px; border-radius:50%; background:var(--gd);}
 html[data-appearance="dark"] .chain-tl-sum,html[data-appearance="dark"] .chain-tl-quote,html[data-appearance="dark"] .chain-tl-actions li{color:var(--sub);}
-.chain-tl-listen-label{font-size:13px; font-weight:500; color:var(--gd); padding-left:4px; padding-top:0; display:flex; align-items:center; min-height:22px; min-width:0; transition:color .2s ease;}
+.chain-tl-listen-label{font-size:12px; font-weight:500; color:var(--gd); padding:0; display:flex; align-items:center; justify-content:center; min-height:20px; width:100%; min-width:0; text-align:center; transition:color .2s ease;}
 .chain-tl-item.listening.is-resting .chain-tl-listen-label{color:var(--sub);}
 .chain-tl-item.listening.is-resting .chain-think-orb .orb-node{fill:var(--sub);}
 .chain-think-roll{position:relative; display:block; flex:1; min-width:0; height:22px; line-height:22px; overflow:hidden;
@@ -5054,7 +5071,9 @@ body.transcript-bookmarks-loading :is(#chainBookmark,#chainPanel){visibility:hid
 .chain-sb-tab:hover{color:var(--txt);}
 .chain-sb-tab.on{color:var(--g-ink);}
 .chain-sb-tab svg{width:15px; height:15px; flex:none;}
-.chain-sb-body{flex:1; min-height:0; overflow-y:auto; padding:8px 12px 24px 12px;}
+.chain-sb-body{flex:1; min-height:0; overflow-y:auto; padding:18px 12px 24px 12px;
+  -webkit-mask-image:linear-gradient(to bottom, transparent 0px, #000 18px, #000 100%);
+  mask-image:linear-gradient(to bottom, transparent 0px, #000 18px, #000 100%);}
 .chain-sb-body .chain-tl-body{padding:8px 11px 9px;}
 .chain-sb-body .chain-tl-title{font-size:13px;}
 .chain-sb-body .chain-tl-sum{font-size:12.5px; line-height:1.54;}
@@ -5064,6 +5083,186 @@ body.transcript-bookmarks-loading :is(#chainBookmark,#chainPanel){visibility:hid
 .chain-tl-item.jumpable:hover .chain-tl-card{border-color:rgba(var(--gd-rgb),.38); box-shadow:0 3px 10px rgba(var(--gd-rgb),.08);}
 .chain-tl-item.jumpable:hover .chain-tl-title{color:var(--g-ink);}
 .chain-sb-empty{padding:44px 16px; text-align:center; color:var(--sub); font-size:var(--fs-caption);}
+
+/* ============ 会议纪要：05 档案耳卡 + 课后拖放卡片组（每组最多 3 张 + 残影幽灵与推挤避让） ============ */
+.chain-tl-item.chain-folder{--cf-paper:var(--card); --cf-edge:var(--line); --cf-txt:var(--txt); --cf-sub:var(--sub); --cf-body:var(--heading-ink);
+  --cf-accent:var(--g-ink); --cf-accent-soft:rgba(var(--gd-rgb),.10);
+  --cf-active-border:var(--cf-edge);
+  padding:0 0 13px 0; transition:opacity .18s ease, transform .22s cubic-bezier(.16,1,.3,1), padding .20s ease;}
+html[data-appearance="dark"] .chain-tl-item.chain-folder{--cf-paper:var(--card); --cf-edge:rgba(255,255,255,.10); --cf-txt:var(--txt); --cf-sub:var(--sub); --cf-body:var(--sub);
+  --cf-accent:var(--g-ink); --cf-accent-soft:rgba(var(--gd-rgb),.16);}
+.chain-tl-item.chain-folder:last-child{padding-bottom:6px;}
+.chain-tl-item.chain-folder.is-dragging-src{opacity:.32; transform:scale(.982);}
+
+/* 统一同步悬停 / 合并 / 满额的耳标与卡身描边，消除耳标接缝断层 */
+.chain-folder.jumpable:hover{--cf-active-border:rgba(var(--gd-rgb),.46);}
+.chain-folder.drop-merge{--cf-active-border:rgba(var(--gd-rgb),.62);}
+.chain-folder.drop-full{--cf-active-border:rgba(210,115,35,.68);}
+
+.chain-folder-tab-row{display:flex; align-items:flex-end; justify-content:flex-start; gap:4px; padding:0 18px 0 16px; min-height:24px;}
+.chain-folder-ears{display:flex; align-items:flex-end; gap:6px; min-width:0; flex-wrap:nowrap;}
+.chain-folder-ear{position:relative; z-index:1; height:21px; display:inline-flex; align-items:center; gap:4px;
+  padding:0 7px 2px 6px; margin-bottom:-2px; border:1px solid var(--cf-edge); border-bottom:0;
+  border-radius:7px 7px 0 0; background:var(--soft); color:var(--cf-sub);
+  font:inherit; font-size:10.5px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:.05em;
+  cursor:pointer; user-select:none; -webkit-user-select:none;
+  transform:translateY(2.5px);
+  transition:background .18s ease, color .18s ease, border-color .18s ease, transform .20s cubic-bezier(.16,1,.3,1), opacity .18s ease;}
+html[data-appearance="dark"] .chain-folder-ear{background:rgba(255,255,255,.04);}
+.chain-folder-ear:not(.active):not(.is-ghost-ear):hover{color:var(--cf-txt); background:var(--cf-paper); transform:translateY(-1px);}
+/* 激活耳标与卡身共用同一条单一矢量 SVG 轮廓，自身无独立 border，从根本上杜绝重影与断线 */
+.chain-folder-ear.active{z-index:3; background:var(--cf-paper); color:var(--cf-accent); height:23px;
+  padding:0 8px 1px 7px; margin-bottom:-1px; border:0; transform:translateY(0);}
+.chain-folder-ear-dot{width:5px; height:5px; border-radius:50%; background:var(--cf-accent); opacity:.42; flex:none;}
+.chain-folder-ear.active .chain-folder-ear-dot{opacity:1;}
+/* 激活耳标底角实色过渡三角（无描边，仅无缝连接背景色） */
+.chain-folder-ear-bridge{position:absolute; bottom:0; width:6px; height:6px; pointer-events:none; z-index:2; display:block;}
+.chain-folder-ear-bridge.left{left:-6px;}
+.chain-folder-ear-bridge.right{right:-6px; transform:scaleX(-1);}
+.chain-folder-ear-bridge path{fill:var(--cf-paper);}
+/* 单一连续轮廓 SVG 描边（覆盖耳标 + 内凹圆角 + 卡身四边，绝无拼接缝隙） */
+.chain-folder-outline{position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:5; overflow:visible;}
+.chain-folder-outline path{fill:none; stroke:var(--cf-active-border); stroke-width:1; stroke-linejoin:round; transition:stroke .18s ease;}
+
+/* 幽灵耳标：从卡片身后的下方自然浮出，退出时平滑缩回卡片下方 */
+.chain-folder-ear.is-ghost-ear{z-index:0; height:22px; pointer-events:none;
+  border:1px solid rgba(var(--gd-rgb),.42); border-bottom:0;
+  background:linear-gradient(rgba(var(--g-rgb),.26), rgba(var(--g-rgb),.26)), var(--cf-paper);
+  color:var(--cf-accent); box-shadow:0 -2px 8px rgba(var(--gd-rgb),.10);
+  transform:translateY(16px); opacity:0;
+  transition:transform .24s cubic-bezier(.16,1,.3,1), opacity .20s ease;}
+.chain-folder-ear.is-ghost-ear.is-shown{transform:translateY(0); opacity:.92;}
+.chain-folder-ear.is-ghost-ear.is-leaving{transform:translateY(16px); opacity:0;
+  transition:transform .17s cubic-bezier(.4,0,1,1), opacity .14s ease;}
+
+.chain-folder-title-row{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; min-height:22px;}
+.chain-folder-title-row .chain-tl-title{margin:0; flex:1; min-width:0; line-height:1.4;}
+.chain-folder-marks{display:inline-flex; align-items:center; justify-content:center; gap:2px; flex:none; line-height:0;}
+.chain-folder-marks .chain-tl-mark{background:transparent; color:var(--cf-sub); opacity:.38;
+  width:22px; min-width:22px; height:22px; padding:0; border-radius:6px;
+  display:inline-flex; align-items:center; justify-content:center;
+  transition:opacity .16s ease, color .18s ease, background .16s ease, transform .18s cubic-bezier(.16,1,.3,1);}
+.chain-folder-marks .chain-tl-mark svg{width:14px; height:14px; display:block;}
+.chain-folder:hover .chain-folder-marks .chain-tl-mark{opacity:.68;}
+.chain-folder-marks .chain-tl-mark:hover{opacity:1; background:var(--hover); color:var(--cf-txt);}
+.chain-folder-marks .chain-tl-mark:active{transform:scale(.90);}
+.chain-folder-marks .chain-tl-mark.star.on{opacity:1; background:transparent; color:var(--noted, #e8b93c);}
+.chain-folder-marks .chain-tl-mark.star.on svg .ico-star-fill{fill:currentColor; stroke:currentColor;}
+.chain-folder-marks .chain-tl-mark.q.on{opacity:1; background:transparent; color:var(--cf-accent);}
+.chain-folder-marks .chain-tl-mark.q.on svg .ico-q-ring{fill:var(--cf-accent-soft); stroke:currentColor;}
+
+.chain-folder-sheet-wrap{position:relative;}
+/* 卡片组叠层厚度：2 张显 1 层纸边，3 张显 2 层纸边 */
+.chain-folder.is-group-2 .chain-folder-sheet-wrap::before{content:""; position:absolute; left:4px; right:4px; bottom:-4px; height:10px;
+  border-radius:0 0 8px 8px; background:var(--cf-paper); border:1px solid var(--cf-edge); border-top:0; opacity:.78; z-index:0; pointer-events:none;
+  transition:border-color .18s ease;}
+.chain-folder.is-group-3 .chain-folder-sheet-wrap::before{content:""; position:absolute; left:4px; right:4px; bottom:-4px; height:10px;
+  border-radius:0 0 8px 8px; background:var(--cf-paper); border:1px solid var(--cf-edge); border-top:0; opacity:.82; z-index:0; pointer-events:none;
+  transition:border-color .18s ease;}
+.chain-folder.is-group-3 .chain-folder-sheet-wrap::after{content:""; position:absolute; left:8px; right:8px; bottom:-7px; height:10px;
+  border-radius:0 0 7px 7px; background:var(--cf-paper); border:1px solid var(--cf-edge); border-top:0; opacity:.56; z-index:-1; pointer-events:none;
+  transition:border-color .18s ease;}
+.chain-folder.is-group-2{padding-bottom:17px;}
+.chain-folder.is-group-3{padding-bottom:20px;}
+
+.chain-folder-sheet{position:relative; z-index:2; background:var(--cf-paper); border:0;
+  border-radius:9px; padding:12px 13px 12px;
+  box-shadow:0 2px 6px rgba(30,25,18,.04);
+  transition:box-shadow .20s ease, transform .20s cubic-bezier(.16,1,.3,1), background .18s ease;}
+html[data-appearance="dark"] .chain-folder-sheet{box-shadow:0 2px 8px rgba(0,0,0,.22);}
+.chain-folder.jumpable .chain-folder-sheet{cursor:grab;}
+.chain-folder-jump-row{display:flex; align-items:center; margin-top:9px; padding-top:7px; border-top:1px solid rgba(20,30,45,.055);}
+html[data-appearance="dark"] .chain-folder-jump-row{border-top-color:rgba(255,255,255,.06);}
+.chain-folder-jump{display:inline-flex; align-items:center; gap:4px; padding:2px 6px 2px 3px; margin-left:-3px;
+  border:0; border-radius:5px; background:transparent; color:var(--cf-sub);
+  font:inherit; font-size:11px; font-weight:500; font-variant-numeric:tabular-nums; letter-spacing:.01em;
+  cursor:pointer; transition:color .16s ease, background .16s ease;}
+.chain-folder-jump:hover{color:var(--cf-accent); background:var(--cf-accent-soft);}
+.chain-folder-jump svg{width:12px; height:12px; flex:none; transition:transform .16s cubic-bezier(.16,1,.3,1);}
+.chain-folder-jump:hover svg{transform:translate(1px, -1px);}
+.chain-folder.jumpable:hover .chain-folder-sheet{box-shadow:0 4px 12px rgba(var(--gd-rgb),.10);}
+.chain-folder.chain-tl-new .chain-folder-sheet,
+.chain-folder.chain-tl-updated .chain-folder-sheet{animation:chainCardWash .95s ease-out both;}
+.chain-folder-sheet .chain-tl-title{font-family:inherit; font-size:13.8px; font-weight:650; line-height:1.42; letter-spacing:0; color:var(--cf-txt); margin-bottom:6px;
+  transition:color .18s ease;}
+.chain-folder.jumpable:hover .chain-folder-sheet .chain-tl-title{color:var(--cf-accent);}
+.chain-folder-sheet .chain-tl-conclusion{position:relative; padding-left:9px; margin-bottom:6px;
+  font-size:12.5px; font-weight:600; line-height:1.48; color:var(--cf-accent);}
+.chain-folder-sheet .chain-tl-conclusion::before{content:""; position:absolute; left:0; top:3px; bottom:3px; width:2px; border-radius:2px; background:var(--cf-accent);}
+.chain-folder-sheet .chain-tl-sum{font-size:12px; line-height:1.60; color:var(--cf-body);}
+.chain-folder-sheet .chain-tl-actions{margin:8px 0 0; padding:7px 0 0; border-top:1px solid rgba(20,30,45,.06); gap:4px;}
+html[data-appearance="dark"] .chain-folder-sheet .chain-tl-actions{border-top-color:rgba(255,255,255,.07);}
+.chain-folder-sheet .chain-tl-actions li{padding-left:11px; font-size:12px; line-height:1.46; color:var(--cf-body);}
+.chain-folder-sheet .chain-tl-actions li::before{width:4px; height:4px; top:7px; background:var(--cf-sub);}
+.chain-folder-sheet.panel-swap{animation:chainFolderSwap .18s cubic-bezier(.16,1,.3,1) both;}
+@keyframes chainFolderSwap{from{opacity:.55; transform:translateY(2px);}to{opacity:1; transform:none;}}
+
+/* 落点影子幽灵：合并目标背后叠出的卡片残影（无虚线） */
+.chain-folder.drop-merge .chain-folder-sheet{
+  background:linear-gradient(rgba(var(--g-rgb),.10), rgba(var(--g-rgb),.10)), var(--cf-paper);
+  box-shadow:0 6px 18px rgba(var(--gd-rgb),.15);}
+.chain-folder-merge-ghost{position:absolute; inset:0; border-radius:9px;
+  background:linear-gradient(rgba(var(--g-rgb),.22), rgba(var(--g-rgb),.22)), var(--cf-paper);
+  border:1px solid rgba(var(--gd-rgb),.34); box-shadow:0 6px 16px rgba(var(--gd-rgb),.12);
+  z-index:1; pointer-events:none;
+  transform:translate3d(0, 0, 0) scale(.985); opacity:0;
+  transition:transform .24s cubic-bezier(.16,1,.3,1), opacity .20s ease;}
+.chain-folder-merge-ghost.is-shown{transform:translate3d(5px, 6px, 0) scale(1); opacity:.86;}
+.chain-folder-merge-ghost.is-leaving{transform:translate3d(0, 0, 0) scale(.985); opacity:0;
+  transition:transform .16s cubic-bezier(.4,0,1,1), opacity .14s ease;}
+
+.chain-folder.drop-full .chain-folder-sheet{box-shadow:0 4px 12px rgba(210,115,35,.14);}
+.chain-folder-full-badge{position:absolute; right:8px; top:8px; z-index:4; padding:2px 6px; border-radius:5px;
+  background:rgba(235,140,45,.16); color:#a25310; font-size:10.5px; font-weight:650; pointer-events:none;
+  opacity:0; transform:translateY(4px); transition:opacity .16s ease, transform .18s cubic-bezier(.16,1,.3,1);}
+.chain-folder-full-badge.is-shown{opacity:1; transform:none;}
+.chain-folder-full-badge.is-leaving{opacity:0; transform:translateY(3px);}
+html[data-appearance="dark"] .chain-folder-full-badge{background:rgba(235,140,45,.24); color:#f6bd7c;}
+
+/* 落点影子幽灵：插入/拆出位置的卡片残影（展开/收起自然推挤避让其他卡片） */
+.chain-drop-slot{position:relative; height:0; margin:0; opacity:0; overflow:hidden; pointer-events:none;
+  transition:height .24s cubic-bezier(.16,1,.3,1), margin-bottom .24s cubic-bezier(.16,1,.3,1), opacity .18s ease;}
+.chain-drop-slot.is-shown{height:94px; margin-bottom:13px; opacity:1;}
+.chain-drop-slot.is-leaving{height:0; margin-bottom:0; opacity:0;
+  transition:height .18s cubic-bezier(.4,0,1,1), margin-bottom .18s cubic-bezier(.4,0,1,1), opacity .13s ease;}
+.chain-drop-slot-card{position:relative; margin-top:20px; padding:10px 12px 10px;
+  border-radius:9px; border:1px solid rgba(var(--gd-rgb),.34);
+  background:linear-gradient(rgba(var(--g-rgb),.18), rgba(var(--g-rgb),.18)), var(--card);
+  box-shadow:0 3px 12px rgba(var(--gd-rgb),.10);
+  transform:translateY(10px) scale(.97); opacity:.72;
+  transition:transform .24s cubic-bezier(.16,1,.3,1), opacity .20s ease;}
+html[data-appearance="dark"] .chain-drop-slot-card{
+  background:linear-gradient(rgba(var(--g-rgb),.16), rgba(var(--g-rgb),.16)), var(--card);}
+.chain-drop-slot.is-shown .chain-drop-slot-card{transform:translateY(0) scale(1); opacity:.86;}
+.chain-drop-slot.is-leaving .chain-drop-slot-card{transform:translateY(10px) scale(.97); opacity:0;
+  transition:transform .16s cubic-bezier(.4,0,1,1), opacity .12s ease;}
+.chain-drop-slot-ear{position:absolute; left:16px; right:auto; top:-19px; height:20px; padding:0 8px; z-index:2;
+  display:inline-flex; align-items:center; gap:4px; border-radius:6px 6px 0 0;
+  border:1px solid rgba(var(--gd-rgb),.34); border-bottom:0;
+  background:linear-gradient(rgba(var(--g-rgb),.18), rgba(var(--g-rgb),.18)), var(--card);
+  color:var(--g-ink); font-size:10px; font-weight:700; font-variant-numeric:tabular-nums;}
+html[data-appearance="dark"] .chain-drop-slot-ear{
+  background:linear-gradient(rgba(var(--g-rgb),.16), rgba(var(--g-rgb),.16)), var(--card); color:var(--g-ink);}
+.chain-drop-slot-title{font-size:12.5px; font-weight:650; color:var(--txt); opacity:.72;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.chain-drop-slot-bar{height:7px; border-radius:4px; background:rgba(var(--gd-rgb),.16); margin-top:6px; width:78%;}
+.chain-drop-slot-bar.short{width:52%; margin-top:4px;}
+
+/* 拖动中浮起的卡片幽灵代理（耳标无缝覆盖卡身顶边 1px） */
+.chain-drag-ghost{position:fixed; left:0; top:0; z-index:180; width:246px; pointer-events:none;
+  border-radius:9px; border:1px solid rgba(var(--gd-rgb),.55);
+  background:var(--card);
+  box-shadow:0 12px 28px rgba(20,30,45,.18), 0 2px 6px rgba(20,30,45,.08);
+  padding:9px 11px; transform-origin:center center;}
+html[data-appearance="dark"] .chain-drag-ghost{background:var(--card); box-shadow:0 14px 32px rgba(0,0,0,.42);}
+.chain-drag-ghost-ear{position:absolute; left:16px; right:auto; top:-20px; height:21px; padding:0 8px; z-index:2;
+  display:inline-flex; align-items:center; gap:4px; border-radius:6px 6px 0 0;
+  border:1px solid rgba(var(--gd-rgb),.55); border-bottom:0;
+  background:var(--card); color:var(--g-ink); font-size:10px; font-weight:700; font-variant-numeric:tabular-nums;}
+html[data-appearance="dark"] .chain-drag-ghost-ear{background:var(--card); color:var(--g-ink);}
+.chain-drag-ghost-title{font-size:12.5px; font-weight:650; color:var(--txt); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.chain-drag-ghost-sub{font-size:11px; color:var(--g-ink); margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+body.chain-card-dragging, body.chain-card-dragging *{cursor:grabbing !important; user-select:none !important; -webkit-user-select:none !important;}
 
 .chain-corr-pop{position:fixed; z-index:var(--z-pop-lift); width:228px; max-width:calc(100vw - 16px);
   background:var(--card); border:1px solid var(--line); border-radius:var(--radius-3);
@@ -10433,7 +10632,14 @@ const transcriptNearObserver=new IntersectionObserver(entries=>{
 function appendTranscriptItems(items,isCurrent,done,yieldFrames=false){
   transcriptNearObserver.disconnect(); transcriptNearBuckets.clear();
   const lazy=items.length>TRANSCRIPT_LAZY_PAINT_MIN;
-  const metrics=lazy?transcriptLineMetrics($('feed')):null;
+  let metrics=null;
+  if(lazy){
+    const feedzone=typeof $('feedzone')!=='undefined'?$('feedzone'):null;
+    const measuring=!!(feedzone?.classList?.contains?.('transcript-loading')&&!feedzone.classList.contains('transcript-building'));
+    if(measuring)feedzone.classList.add('transcript-building');
+    try{ metrics=transcriptLineMetrics($('feed')); }
+    finally{ if(measuring)feedzone.classList.remove('transcript-building'); }
+  }
   let index=0, bucket=null;
   return new Promise((resolve,reject)=>{
     const step=()=>{
@@ -10518,10 +10724,10 @@ async function renderTimelineNotes(isCurrent=null){
   $('feed').querySelectorAll('.seg.note,.transcript-note-card,.transcript-note-image,.transcript-image-divider').forEach(row=>row.remove());
   resetImageAsideFlow();
   $('feed').querySelectorAll('.image-aside-row').forEach(row=>{row.classList.remove('image-aside-row');row.style.removeProperty('--image-aside-width');});
-  const rows=[...$('feed').querySelectorAll('.seg:not(.sum)')];
+  const rows=isCurrent&&Array.isArray(segEls)&&segEls.length?segEls:[...$('feed').querySelectorAll('.seg:not(.sum)')];
   const rowsById=new Map(), rowIndexById=new Map();
   rows.forEach((row,index)=>{
-    const rowId=`segment-${index}`;
+    const rowId=row.dataset.rowId||`segment-${index}`;
     if(row.dataset.rowId!==rowId)row.dataset.rowId=rowId;
     rowsById.set(rowId,row);
     rowIndexById.set(rowId,index);
@@ -16410,7 +16616,14 @@ function renderTranscriptAnchors(duration,segments,summary,outline,activeOverrid
     }
     const index=item.index, slice=transcriptAnchorState[index];
     const anchor=document.createElement('button');
-    const first=(segments||[]).find(segment=>segment.t>=slice.start&&segment.t<slice.end&&segment.text);
+    let first=null;
+    if(Array.isArray(segments)&&segments.length){
+      let lo=0,hi=segments.length;
+      while(lo<hi){const mid=(lo+hi)>>1;if(segments[mid].t<slice.start)lo=mid+1;else hi=mid;}
+      for(let i=lo;i<segments.length&&segments[i].t<slice.end;i++){
+        if(segments[i].text){first=segments[i];break;}
+      }
+    }
     const heading=!!slice.title;
     const label=heading?`${slice.level===2?'章节':'小节'} · ${fmt(slice.start)}`:`${fmt(slice.start)} – ${fmt(slice.end)}`;
     anchor.type='button'; anchor.className='transcript-anchor'; anchor.dataset.anchorIndex=index;
@@ -16514,16 +16727,20 @@ function cacheTranscriptRender(sid,key){
     transcriptRenderCache.delete(transcriptRenderCache.keys().next().value);
 }
 function scheduleTranscriptRenderCache(sid,key,isCurrent){
-  if(!key||editing||transcriptFormatBusy||$('feed').querySelector('[data-edit],.findmark'))return;
+  if(editing||transcriptFormatBusy||$('feed').querySelector('[data-edit],.findmark'))return;
   const rows=[...$('feed').children].filter(row=>!row.matches('.sum'));
   if(rows.length>12000)return;
   const copies=[];
-  let index=0;
+  let index=0, activeKey=key;
   const schedule=typeof requestIdleCallback==='function'
     ? fn=>requestIdleCallback(fn,{timeout:1200})
     : fn=>setTimeout(fn,32);
   const step=()=>{
     if(!isCurrent()||editing||transcriptFormatBusy||$('feed').querySelector('[data-edit],.findmark'))return;
+    if(!activeKey){
+      if(typeof view==='object'&&view&&view.id===sid)activeKey=transcriptRenderKey(view);
+      if(!activeKey)return;
+    }
     const deadline=performance.now()+TRANSCRIPT_CHUNK_MS;
     while(index<rows.length&&performance.now()<deadline){
       const copy=rows[index++].cloneNode(true);
@@ -16531,7 +16748,7 @@ function scheduleTranscriptRenderCache(sid,key,isCurrent){
       copies.push(copy);
     }
     if(index<rows.length){ schedule(step); return; }
-    transcriptRenderCache.delete(sid);transcriptRenderCache.set(sid,{key,rows:copies});
+    transcriptRenderCache.delete(sid);transcriptRenderCache.set(sid,{key:activeKey,rows:copies});
     while(transcriptRenderCache.size>2||[...transcriptRenderCache.values()].reduce((n,item)=>n+item.rows.length,0)>12000)
       transcriptRenderCache.delete(transcriptRenderCache.keys().next().value);
   };
@@ -16635,10 +16852,14 @@ async function loadSession(sid, keepList){
   if(view && view.id && posDirty) savePos(true);
   const known=lastHistRaw.find(item=>item.id===sid);
   const previewing=known&&transcriptNeedsLoading(known);
+  const deferForMotion=!previewing&&known&&Number(known.duration)>3600;
   let d;
   try{
   if(previewing){
     showTranscriptLoadingPreview(known);
+    await waitForSidebarEntryMotion(()=>generation===transcriptViewGeneration);
+    if(generation!==transcriptViewGeneration)return;
+  }else if(deferForMotion){
     await waitForSidebarEntryMotion(()=>generation===transcriptViewGeneration);
     if(generation!==transcriptViewGeneration)return;
   }
@@ -16689,7 +16910,6 @@ async function loadSession(sid, keepList){
   $('btnSilence').style.display = cloudDerived ? 'none' : '';
   $('btnCloud').style.display = cloudDone ? 'none' : '';
   editBarOff(); resetTranscriptNoteLayer(); $('feed').innerHTML=''; resetPlaybackSegments();
-  if(loading)$('feedzone').classList.add('transcript-building');
   $('feedzone').classList.toggle('transcript-restoring',Number(d.last_pos)>0);
   // 云端摘要块置顶(有才显示)
   if(d.summary && d.summary.trim()){
@@ -16712,15 +16932,19 @@ async function loadSession(sid, keepList){
   } else {
     $('empty').style.display='none'; $('feed').style.display='block';
     $('feedwrap').scrollTop = 0;
-    const renderKey=transcriptRenderKey(d),cached=cachedTranscriptRender(d.id,renderKey);
+    const renderKey=transcriptRenderCache.has(d.id)?transcriptRenderKey(d):null;
+    const cached=renderKey?cachedTranscriptRender(d.id,renderKey):null;
     const renderItems=cached||merged;
     const yieldFrames=loading||renderItems.length>TRANSCRIPT_LAZY_PAINT_MIN;
     if(typeof transcriptLayoutObserver!=='undefined') transcriptLayoutObserver.disconnect();
+    if(typeof transcriptSizeObserver!=='undefined') transcriptSizeObserver.disconnect();
     rendering=appendTranscriptItems(renderItems,isCurrent,async()=>{
       if(!cached){
         await renderTimelineNotes(isCurrent);
         if(!isCurrent())return;
-        scheduleTranscriptRenderCache(d.id,renderKey,isCurrent);
+        if(!d.stopped&&(d.segments||[]).length>TRANSCRIPT_LAZY_PAINT_MIN){
+          scheduleTranscriptRenderCache(d.id,renderKey,isCurrent);
+        }
       }
       if(d.longDocument&&d.longDocument.segmentTimes?.length===segEls.length) segTimes=d.longDocument.segmentTimes;
     },yieldFrames);
@@ -16797,6 +17021,10 @@ async function loadSession(sid, keepList){
       transcriptLayoutObserver.observe($('feed'),{childList:true,subtree:true,characterData:true,
         attributes:true,attributeOldValue:true,attributeFilter:['class','style']});
       invalidateTranscriptScrollPositions();
+    }
+    if(typeof transcriptSizeObserver!=='undefined'){
+      transcriptSizeObserver.observe($('feed'));
+      transcriptSizeObserver.observe($('feedwrap'));
     }
     if(generation===transcriptViewGeneration)setTranscriptLoading(false);
   }
@@ -19232,6 +19460,11 @@ async function archiveProjects(ids){
   const open = view && targets.includes(view.id);
   const result = await setSessionFlags(targets, {archived:true});
   if(!result || !result.ok) return result;
+  if(selected.size && targets.some(id=>selected.has(id))){
+    targets.forEach(id=>selected.delete(id));
+    if(!selected.size || (batchAnchorId && targets.includes(batchAnchorId))) batchAnchorId = null;
+    renderSelState();
+  }
   if(open){ section = 'documents'; exitView(); }
   return result;
 }
@@ -20846,6 +21079,9 @@ var chainThinkOrbRaf = 0;
 var chainThinkOrbSeq = 0;
 var chainRecordingCompact = false;
 var chainLastResting = false;
+var chainFolderDrag = null;
+var chainFolderActiveByGroup = new Map();
+var chainSuppressClickUntil = 0;
 
 function sendCompanionShell(cmd){
   try{
@@ -21074,6 +21310,159 @@ function startChainThinkOrbLoop(){
   chainThinkOrbRaf = requestAnimationFrame(tick);
 }
 
+var CHAIN_PEN_DOODLES = [
+  {name:'wave', dur:1450, hold:580, d:'M 16 25.0 C 26 23.2, 34 25.8, 44 23.6 C 54 21.8, 63 25.2, 76 23.2'},
+  {name:'loops', dur:1650, hold:600, d:'M 18 26.5 C 24 26.5, 29 19.0, 26 18.8 C 23 18.6, 23 26.8, 31 26.6 C 39 26.4, 42 18.6, 39 18.6 C 36 18.6, 36 26.6, 45 26.4 C 54 26.2, 57 19.0, 54 19.0 C 51 19.0, 52 26.6, 61 26.2 C 67 25.8, 72 22.8, 75 21.2'},
+  {name:'tight-loops', dur:1600, hold:560, d:'M 20 24.5 C 23 24.5, 26 20.0, 24 20.0 C 22 20.0, 23 24.8, 28 24.6 C 32 24.4, 34 19.8, 32 19.8 C 30 19.8, 31 24.8, 36 24.6 C 40 24.4, 42 20.0, 40 20.0 C 38 20.0, 39 24.6, 44 24.4 C 48 24.2, 50 19.8, 48 19.8 C 46 19.8, 47 24.6, 52 24.4 C 57 24.2, 60 20.2, 58 20.2 C 56 20.2, 58 24.6, 65 24.2 C 70 23.8, 73 22.0, 76 22.4'},
+  {name:'scribble', dur:1850, hold:600, d:'M 40 20.5 C 48 13.5, 60 17.5, 55 24.5 C 49 31.2, 34 29.0, 36 20.8 C 38 13.2, 51 15.0, 47 22.6 C 43 29.8, 59 30.2, 62 22.4 C 65 14.8, 50 12.2, 42 18.8 C 33 25.4, 40 31.8, 49 26.2 C 58 20.8, 66 24.4, 57 28.8'},
+  {name:'zigzag', dur:1250, hold:520, d:'M 24 25.2 L 31 18.2 L 34 26.2 L 42 17.8 L 44 26.6 L 52 18.4 L 54 25.8 L 61 19.8 L 64 25.0 L 70 21.2'},
+  {name:'slanted-hatch', dur:1500, hold:540, d:'M 22 25.6 L 34 18.8 L 28 26.8 L 44 17.6 L 38 27.0 L 54 18.0 L 48 27.2 L 64 18.6 L 58 26.6 L 72 20.0'},
+  {name:'garland', dur:1500, hold:560, d:'M 18 23.0 C 21 27.6, 26 27.2, 29 21.8 C 31 27.4, 37 27.2, 40 21.6 C 42 27.2, 48 27.0, 51 21.8 C 53 27.2, 59 26.8, 62 21.8 C 65 26.6, 70 26.2, 74 22.4'},
+  {name:'tall-cursive', dur:1600, hold:560, d:'M 20 26.0 C 24 18.0, 29 19.0, 27 25.5 C 32 25.0, 38 14.2, 36 25.8 C 41 25.6, 46 19.4, 45 25.8 C 50 25.4, 57 12.8, 54 26.0 C 59 25.4, 65 20.2, 69 24.4 C 72 24.8, 74 23.0, 76 22.2'},
+  {name:'dashes', dur:1350, hold:540, d:'M 16 24.6 Q 22 23.8, 28 24.8 M 34 24.6 Q 40 23.8, 46 24.8 M 52 24.6 Q 58 23.8, 64 24.8 M 70 24.6 Q 74 24.0, 78 24.6'},
+  {name:'double-cross', dur:1450, hold:580, d:'M 16 25.8 C 32 20.6, 52 26.8, 76 22.4 M 18 22.6 C 36 26.8, 56 20.6, 74 25.4'},
+  {name:'check-sweep', dur:1250, hold:620, d:'M 28 23.2 L 34 28.4 L 44 17.6 M 49 24.2 C 56 22.8, 63 25.0, 70 23.4'},
+  {name:'underline', dur:1350, hold:580, d:'M 18 24.8 C 34 22.6, 54 25.6, 75 23.8 M 20 26.8 C 38 25.0, 56 27.4, 73 25.6'}
+];
+var chainPenRaf = 0;
+var chainPenState = {idx: 0, phaseStart: 0, lastLen: 0, restingBlend: 0};
+
+function buildChainWritePenSvg(){
+  return `<div class="chain-write-stage" aria-hidden="true">
+    <svg class="chain-write-svg" viewBox="0 0 96 36" fill="none">
+      <path class="chain-write-trail trail-prev" d=""/>
+      <path class="chain-write-trail trail-cur" d="${CHAIN_PEN_DOODLES[0].d}"/>
+      <g class="chain-write-pen" transform="translate(38, 24)">
+        <path d="M 0 0 L 2.7 -5.6 L 15.2 -18.1 C 16.0 -18.9 17.2 -18.9 18.0 -18.1 C 18.8 -17.3 18.8 -16.1 18.0 -15.3 L 5.5 -2.8 Z" fill="var(--card)" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/>
+        <path d="M 0 0 L 1.25 -2.55 L 2.55 -1.25 Z" fill="currentColor" stroke="none" opacity=".88"/>
+        <path d="M 2.8 -5.5 Q 4.4 -4.6 5.4 -2.9" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" fill="none" opacity=".68"/>
+      </g>
+    </svg>
+  </div>`;
+}
+
+function getDoodlePoint(svg, dStr, tNorm){
+  try{
+    const tmp = svg.querySelector('.chain-write-trail.trail-cur');
+    if(!tmp) return {x: 42, y: 24};
+    const oldD = tmp.getAttribute('d');
+    if(oldD !== dStr) tmp.setAttribute('d', dStr);
+    const len = Math.max(1, tmp.getTotalLength());
+    const pt = tmp.getPointAtLength(Math.max(0, Math.min(len, len * tNorm)));
+    if(oldD !== dStr) tmp.setAttribute('d', oldD);
+    return {x: pt.x, y: pt.y};
+  }catch(_){
+    return {x: 42, y: 24};
+  }
+}
+
+function startChainPenDoodleLoop(){
+  if(chainPenRaf) return;
+  const reduced = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const penMem = {phase: 'draw', idx: 0, nextIdx: 1, start: 0, fromPt: {x: 18, y: 25.5}, toPt: {x: 38, y: 24.5}, prevD: ''};
+  const tick = now => {
+    const svgs = document.querySelectorAll('.chain-write-svg');
+    if(!svgs.length){ chainPenRaf = 0; return; }
+    if(!penMem.start) penMem.start = now;
+    const isResting = !!document.querySelector('.chain-tl-item.listening.is-resting');
+    const cur = CHAIN_PEN_DOODLES[penMem.idx % CHAIN_PEN_DOODLES.length];
+    const drawDur = cur.dur, holdDur = cur.hold, travelDur = 460;
+    let elapsed = now - penMem.start;
+
+    if(!reduced && !isResting){
+      if(penMem.phase === 'draw' && elapsed >= drawDur){
+        penMem.phase = 'hold';
+        penMem.start = now;
+        elapsed = 0;
+      } else if(penMem.phase === 'hold' && elapsed >= holdDur){
+        // 切换为“伪连贯”滑行过渡：记录当前终点与下一个预设起点
+        const step = 1 + Math.floor(Math.random() * (CHAIN_PEN_DOODLES.length - 1));
+        penMem.nextIdx = (penMem.idx + step) % CHAIN_PEN_DOODLES.length;
+        penMem.prevD = cur.d;
+        const nextCur = CHAIN_PEN_DOODLES[penMem.nextIdx];
+        penMem.fromPt = getDoodlePoint(svgs[0], cur.d, 1);
+        penMem.toPt = getDoodlePoint(svgs[0], nextCur.d, 0);
+        penMem.phase = 'travel';
+        penMem.start = now;
+        elapsed = 0;
+      } else if(penMem.phase === 'travel' && elapsed >= travelDur){
+        penMem.idx = penMem.nextIdx;
+        penMem.phase = 'draw';
+        penMem.start = now;
+        elapsed = 0;
+      }
+    }
+
+    const activeD = CHAIN_PEN_DOODLES[penMem.idx % CHAIN_PEN_DOODLES.length];
+    for(const svg of svgs){
+      const trailPrev = svg.querySelector('.chain-write-trail.trail-prev');
+      const trail = svg.querySelector('.chain-write-trail.trail-cur');
+      const pen = svg.querySelector('.chain-write-pen');
+      if(!trail || !pen) continue;
+      if(reduced || isResting){
+        if(trailPrev){ trailPrev.style.opacity = '0'; }
+        trail.setAttribute('d', CHAIN_PEN_DOODLES[0].d);
+        trail.style.strokeDasharray = 'none';
+        trail.style.strokeDashoffset = '0';
+        trail.style.opacity = isResting ? '0.16' : '0.30';
+        pen.setAttribute('transform', 'translate(42, 23.5) rotate(-10)');
+        pen.style.opacity = isResting ? '0.48' : '0.72';
+        continue;
+      }
+      if(penMem.phase === 'travel'){
+        const p = Math.max(0, Math.min(1, elapsed / travelDur));
+        const ease = p < 0.5 ? 2*p*p : 1 - Math.pow(-2*p + 2, 2)/2;
+        if(trailPrev && penMem.prevD){
+          if(trailPrev.dataset.d !== penMem.prevD){
+            trailPrev.dataset.d = penMem.prevD;
+            trailPrev.setAttribute('d', penMem.prevD);
+          }
+          trailPrev.style.strokeDasharray = 'none';
+          trailPrev.style.strokeDashoffset = '0';
+          trailPrev.style.opacity = (0.24 * (1 - ease)).toFixed(3);
+        }
+        trail.style.opacity = '0';
+        const px = penMem.fromPt.x + (penMem.toPt.x - penMem.fromPt.x) * ease;
+        const arcLift = Math.sin(p * Math.PI) * -5.8;
+        const py = penMem.fromPt.y + (penMem.toPt.y - penMem.fromPt.y) * ease + arcLift;
+        const tilt = Math.sin(p * Math.PI) * 5.2;
+        pen.setAttribute('transform', `translate(${px.toFixed(2)}, ${py.toFixed(2)}) rotate(${tilt.toFixed(2)})`);
+        pen.style.opacity = '0.78';
+        continue;
+      }
+      if(trailPrev) trailPrev.style.opacity = '0';
+      if(trail.dataset.doodle !== activeD.name){
+        trail.dataset.doodle = activeD.name;
+        trail.setAttribute('d', activeD.d);
+      }
+      let len = 1;
+      try{ len = Math.max(1, trail.getTotalLength()); }catch(_){}
+      trail.style.strokeDasharray = String(len);
+      let drawT = 1, trailOp = 0.36, penLift = 0, penOp = 0.86, tilt = 0;
+      if(penMem.phase === 'draw'){
+        const u = Math.max(0, Math.min(1, elapsed / drawDur));
+        drawT = activeD.name === 'scribble' ? u : (u < 0.5 ? 2*u*u : 1 - Math.pow(-2*u + 2, 2)/2);
+        trailOp = 0.36;
+        tilt = activeD.name === 'scribble' ? Math.sin(u * Math.PI * 10) * 4.5 : Math.sin(u * Math.PI * 4) * 2.4;
+      } else {
+        const h = Math.max(0, Math.min(1, elapsed / holdDur));
+        drawT = 1;
+        trailOp = 0.36 - h * 0.12;
+        penLift = -Math.sin(Math.min(1, h * 1.4) * Math.PI * 0.5) * 2.5;
+        tilt = 2.2 * h;
+      }
+      trail.style.strokeDashoffset = String(len * (1 - drawT));
+      trail.style.opacity = trailOp.toFixed(3);
+      let pt = {x: 42, y: 24};
+      try{ pt = trail.getPointAtLength(Math.max(0, Math.min(len, len * drawT))); }catch(_){}
+      pen.setAttribute('transform', `translate(${pt.x.toFixed(2)}, ${(pt.y + penLift).toFixed(2)}) rotate(${tilt.toFixed(2)})`);
+      pen.style.opacity = penOp.toFixed(3);
+    }
+    chainPenRaf = requestAnimationFrame(tick);
+  };
+  chainPenRaf = requestAnimationFrame(tick);
+}
+
 function buildChainSkeletonHtml(){
   return `<div class="chain-skel" aria-hidden="true">
     <div class="chain-skel-item">
@@ -21088,8 +21477,8 @@ function buildChainSkeletonHtml(){
       <div class="chain-skel-bar line1" style="width:86%"></div>
     </div>
   </div>
-  <div class="chain-tl-item listening" style="margin-top:16px">
-    <span class="chain-tl-dot listen" aria-hidden="true">${buildChainThinkOrbSvg()}</span>
+  <div class="chain-tl-item listening" style="margin-top:12px">
+    ${buildChainWritePenSvg(false)}
     <div class="chain-tl-listen-label"><span class="chain-think-roll" aria-live="polite"><span class="chain-think-line current">思考中...</span></span></div>
   </div>`;
 }
@@ -21119,9 +21508,170 @@ function scheduleChainThinkRollSettle(rollEl, text){
   }, 460);
 }
 
+function chainGroupsStorageKey(sid){
+  return sid ? ('tingdao.chainGroups.' + sid) : '';
+}
+
+function loadChainGroups(sid, validIds){
+  const idSet = new Set(validIds);
+  const used = new Set();
+  const groups = [];
+  let raw = (view?.id === sid && Array.isArray(view?.thoughtChain?.groups) && view.thoughtChain.groups.length)
+    ? view.thoughtChain.groups
+    : null;
+  if(!raw){
+    const key = chainGroupsStorageKey(sid);
+    if(key){
+      try{
+        const cached = JSON.parse(localStorage.getItem(key) || 'null');
+        if(Array.isArray(cached) && cached.length) raw = cached;
+      }catch(_){}
+    }
+  }
+  if(Array.isArray(raw)){
+    for(const g of raw){
+      if(!Array.isArray(g)) continue;
+      const clean = [];
+      for(const id of g){
+        if(idSet.has(id) && !used.has(id) && clean.length < 5){
+          used.add(id);
+          clean.push(id);
+        }
+      }
+      if(clean.length) groups.push(clean);
+    }
+  }
+  for(const id of validIds){
+    if(!used.has(id)){
+      used.add(id);
+      groups.push([id]);
+    }
+  }
+  return groups;
+}
+
+function saveChainGroups(sid, groups){
+  if(!sid || !Array.isArray(groups)) return;
+  if(view?.id === sid && view.thoughtChain){
+    view.thoughtChain.groups = groups.map(g => Array.isArray(g) ? g.slice(0, 5) : []);
+  }
+  const key = chainGroupsStorageKey(sid);
+  if(key){
+    try{ localStorage.setItem(key, JSON.stringify(groups)); }catch(_){}
+  }
+  api('/api/thought_chain/groups', {id: sid, groups}).then(res=>{
+    if(res?.ok && Array.isArray(res.groups) && view?.id === sid && view.thoughtChain){
+      view.thoughtChain.groups = res.groups;
+    }
+  }).catch(()=>{});
+}
+
+function formatChainEarNum(idx){
+  return String((idx | 0) + 1).padStart(2, '0');
+}
+
+function buildChainEarFilletsHtml(){
+  const d = 'M 6 0 A 6 6 0 0 1 0 6 L 6 6 Z';
+  return `<svg class="chain-folder-ear-bridge left" viewBox="0 0 6 6" aria-hidden="true"><path d="${d}"/></svg>`
+       + `<svg class="chain-folder-ear-bridge right" viewBox="0 0 6 6" aria-hidden="true"><path d="${d}"/></svg>`;
+}
+
+function buildChainFolderOutlinePath(sheetW, sheetH, earL, earR, earH){
+  const r = 9, tr = 6, fr = 5.5;
+  const x0 = 0.5, y0 = 0.5, x1 = sheetW - 0.5, y1 = sheetH - 0.5;
+  const eL = Math.max(x0 + r + fr, earL + 0.5);
+  const eR = Math.min(x1 - r - fr, earR - 0.5);
+  const eTop = -earH + 0.5;
+  return [
+    `M ${x0 + r} ${y0}`,
+    `L ${eL - fr} ${y0}`,
+    `A ${fr} ${fr} 0 0 0 ${eL} ${y0 - fr}`,
+    `L ${eL} ${eTop + tr}`,
+    `A ${tr} ${tr} 0 0 1 ${eL + tr} ${eTop}`,
+    `L ${eR - tr} ${eTop}`,
+    `A ${tr} ${tr} 0 0 1 ${eR} ${eTop + tr}`,
+    `L ${eR} ${y0 - fr}`,
+    `A ${fr} ${fr} 0 0 0 ${eR + fr} ${y0}`,
+    `L ${x1 - r} ${y0}`,
+    `A ${r} ${r} 0 0 1 ${x1} ${y0 + r}`,
+    `L ${x1} ${y1 - r}`,
+    `A ${r} ${r} 0 0 1 ${x1 - r} ${y1}`,
+    `L ${x0 + r} ${y1}`,
+    `A ${r} ${r} 0 0 1 ${x0} ${y1 - r}`,
+    `L ${x0} ${y0 + r}`,
+    `A ${r} ${r} 0 0 1 ${x0 + r} ${y0}`,
+    'Z'
+  ].join(' ');
+}
+
+function syncChainFolderOutlines(container){
+  if(!container) return;
+  container.querySelectorAll('.chain-folder').forEach(folder=>{
+    const wrap = folder.querySelector('.chain-folder-sheet-wrap');
+    const sheet = folder.querySelector('.chain-folder-sheet');
+    const ear = folder.querySelector('.chain-folder-ear.active');
+    if(!wrap || !sheet || !ear) return;
+    let svg = wrap.querySelector(':scope > .chain-folder-outline');
+    if(!svg){
+      svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'chain-folder-outline');
+      svg.setAttribute('aria-hidden', 'true');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      svg.appendChild(path);
+      wrap.appendChild(svg);
+    }
+    const sr = sheet.getBoundingClientRect();
+    const er = ear.getBoundingClientRect();
+    if(sr.width < 10 || sr.height < 10 || er.width < 6) return;
+    const earL = er.left - sr.left;
+    const earR = er.right - sr.left;
+    const earH = Math.max(0, sr.top - er.top);
+    svg.setAttribute('viewBox', `0 0 ${sr.width} ${sr.height}`);
+    const p = svg.querySelector('path');
+    if(p) p.setAttribute('d', buildChainFolderOutlinePath(sr.width, sr.height, earL, earR, earH));
+  });
+}
+
+function buildChainFolderCardHtml(groupNodes, groupKey, {nodeIndexMap, allCorrs, live = false, isNewNode = false, isUpdatedNode = false, activeId = '', canDrag = false} = {}){
+  const resolvedActiveId = groupNodes.some(n => n.id === activeId) ? activeId : groupNodes[0].id;
+  const activeNode = groupNodes.find(n => n.id === resolvedActiveId) || groupNodes[0];
+  const groupCls = groupNodes.length === 2 ? ' is-group-2' : (groupNodes.length >= 3 ? ' is-group-3' : '');
+  const earsHtml = groupNodes.map(n=>{
+    const num = formatChainEarNum(nodeIndexMap.get(n.id) ?? 0);
+    const on = n.id === activeNode.id;
+    return `<button type="button" class="chain-folder-ear${on ? ' active' : ''}" data-ear-nid="${esc(n.id)}" role="tab" aria-selected="${on ? 'true' : 'false'}" title="${esc(n.title || '')}"><span class="chain-folder-ear-dot" aria-hidden="true"></span>${num}${on ? buildChainEarFilletsHtml() : ''}</button>`;
+  }).join('');
+  const ts0 = activeNode.alignedTStart ?? activeNode.tStart;
+  const ts1 = activeNode.alignedTEnd ?? activeNode.tEnd;
+  const tsText = ts0 != null ? `${fmt(ts0)}${ts1 != null ? ' — ' + fmt(ts1) : ''}` : '';
+  const jumpFooterHtml = (!live && tsText)
+    ? `<div class="chain-folder-jump-row"><button type="button" class="chain-folder-jump" data-jump-nid="${esc(activeNode.id)}" title="跳转到文稿对应位置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg><span>${esc(tsText)}</span></button></div>`
+    : '';
+  return `<article class="chain-tl-item chain-folder${live ? '' : ' jumpable'}${groupCls}${isNewNode ? ' chain-tl-new' : ''}${isUpdatedNode ? ' chain-tl-updated' : ''}" data-nid="${esc(activeNode.id)}" data-gid="${esc(groupKey)}" data-count="${groupNodes.length}" data-draggable="${canDrag ? '1' : '0'}" data-level="1">
+    <div class="chain-folder-tab-row">
+      <div class="chain-folder-ears" role="tablist">${earsHtml}</div>
+    </div>
+    <div class="chain-folder-sheet-wrap">
+      <div class="chain-folder-sheet">
+        <div class="chain-folder-title-row">
+          <div class="chain-tl-title">${esc(activeNode.title || '')}</div>
+          <div class="chain-folder-marks">
+            <button type="button" class="chain-tl-mark star ${activeNode.starred ? 'on' : ''}" data-act="starred" title="标记重点" aria-label="标记重点" aria-pressed="${activeNode.starred ? 'true' : 'false'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="ico-star-fill" d="M12 3.2l2.68 5.43 5.99.87-4.33 4.22 1.02 5.97L12 16.87l-5.36 2.82 1.02-5.97-4.33-4.22 5.99-.87L12 3.2z"/></svg></button>
+            <button type="button" class="chain-tl-mark q ${activeNode.confused ? 'on' : ''}" data-act="confused" title="标记疑问" aria-label="标记疑问" aria-pressed="${activeNode.confused ? 'true' : 'false'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="ico-q-ring" cx="12" cy="12" r="9"/><path d="M9.4 9.5a2.7 2.7 0 0 1 5.15 1.1c0 1.7-2.55 2.15-2.55 3.65"/><circle cx="12" cy="17.3" r=".7" fill="currentColor" stroke="none"/></svg></button>
+          </div>
+        </div>
+        ${renderChainNodeBodyHtml(activeNode, allCorrs)}
+        ${jumpFooterHtml}
+      </div>
+    </div>
+  </article>`;
+}
+
 function buildChainTimelineHtml(data, {live = false, filter = 'all', prevThinkText = ''} = {}){
   const rawNodes = Array.isArray(data?.nodes) ? data.nodes : [];
   const allCorrs = Array.isArray(data?.corrections) ? data.corrections : [];
+  const nodeIndexMap = new Map(rawNodes.map((n, i)=>[n.id, i]));
+  const nodeById = new Map(rawNodes.map(n=>[n.id, n]));
   const nodes = (!live && filter === 'todo')
     ? rawNodes.filter(n => n.starred || n.confused)
     : rawNodes;
@@ -21129,28 +21679,49 @@ function buildChainTimelineHtml(data, {live = false, filter = 'all', prevThinkTe
     return `<div class="chain-sb-empty">${filter === 'todo' ? '暂无星标或疑问节点' : '本次录音暂无实时纪要节点'}</div>`;
   }
   const trackNew = live && seenChainNodeIds instanceof Set;
-  const items = nodes.map(n=>{
-    const ts0 = n.alignedTStart ?? n.tStart, ts1 = n.alignedTEnd ?? n.tEnd;
-    const ts = ts0 != null ? `${fmt(ts0)}${ts1 != null ? ' — ' + fmt(ts1) : ''}` : '';
-    const isNewNode = trackNew && n.id && !seenChainNodeIds.has(n.id);
-    const prevUpd = seenChainNodeUpdates.get(n.id);
-    const isUpdatedNode = trackNew && !isNewNode && n.updatedAt && prevUpd !== n.updatedAt;
-    const lvl = n.mode === 'meeting' ? 1 : Math.max(1, Math.min(3, Number(n.level) || 1));
-    return `<article class="chain-tl-item ${live ? '' : 'jumpable'}${isNewNode ? ' chain-tl-new' : ''}${isUpdatedNode ? ' chain-tl-updated' : ''}" data-nid="${esc(n.id)}" data-level="${lvl}">
-      <div class="chain-tl-card">
-        <div class="chain-tl-head">
-          <span class="chain-tl-time">${esc(ts)}</span>
-          <span class="chain-tl-sp"></span>
-          <button type="button" class="chain-tl-mark star ${n.starred ? 'on' : ''}" data-act="starred" title="标记重点">★</button>
-          <button type="button" class="chain-tl-mark q ${n.confused ? 'on' : ''}" data-act="confused" title="标记疑问">？</button>
+  const isMeetingView = true;
+  let items = '';
+  if(isMeetingView){
+    const canDrag = !live && filter === 'all' && nodes.length > 1;
+    const validIds = nodes.map(n => n.id);
+    const groups = (!live && filter === 'all' && view?.id)
+      ? loadChainGroups(view.id, validIds)
+      : validIds.map(id => [id]);
+    items = groups.map((gIds, gIdx)=>{
+      const gNodes = gIds.map(id => nodeById.get(id)).filter(Boolean);
+      if(!gNodes.length) return '';
+      const groupKey = gIds[0];
+      const activeId = chainFolderActiveByGroup.get(groupKey) || gIds[0];
+      const isNewNode = trackNew && gNodes.some(n => n.id && !seenChainNodeIds.has(n.id));
+      const isUpdatedNode = trackNew && !isNewNode && gNodes.some(n => n.updatedAt && seenChainNodeUpdates.get(n.id) !== n.updatedAt);
+      return buildChainFolderCardHtml(gNodes, groupKey, {
+        nodeIndexMap, allCorrs, live, isNewNode, isUpdatedNode, activeId, canDrag
+      });
+    }).join('');
+  } else {
+    items = nodes.map(n=>{
+      const ts0 = n.alignedTStart ?? n.tStart, ts1 = n.alignedTEnd ?? n.tEnd;
+      const ts = ts0 != null ? `${fmt(ts0)}${ts1 != null ? ' — ' + fmt(ts1) : ''}` : '';
+      const isNewNode = trackNew && n.id && !seenChainNodeIds.has(n.id);
+      const prevUpd = seenChainNodeUpdates.get(n.id);
+      const isUpdatedNode = trackNew && !isNewNode && n.updatedAt && prevUpd !== n.updatedAt;
+      const lvl = Math.max(1, Math.min(3, Number(n.level) || 1));
+      return `<article class="chain-tl-item ${live ? '' : 'jumpable'}${isNewNode ? ' chain-tl-new' : ''}${isUpdatedNode ? ' chain-tl-updated' : ''}" data-nid="${esc(n.id)}" data-level="${lvl}">
+        <div class="chain-tl-card">
+          <div class="chain-tl-head">
+            <span class="chain-tl-time">${esc(ts)}</span>
+            <span class="chain-tl-sp"></span>
+            <button type="button" class="chain-tl-mark star ${n.starred ? 'on' : ''}" data-act="starred" title="标记重点">★</button>
+            <button type="button" class="chain-tl-mark q ${n.confused ? 'on' : ''}" data-act="confused" title="标记疑问">？</button>
+          </div>
+          <div class="chain-tl-body">
+            <div class="chain-tl-title">${esc(n.title || '')}</div>
+            ${renderChainNodeBodyHtml(n, allCorrs)}
+          </div>
         </div>
-        <div class="chain-tl-body">
-          <div class="chain-tl-title">${esc(n.title || '')}</div>
-          ${renderChainNodeBodyHtml(n, allCorrs)}
-        </div>
-      </div>
-    </article>`;
-  }).join('');
+      </article>`;
+    }).join('');
+  }
   if(!live) return items;
   const resting = isChainResting(data);
   const thinkText = formatChainThinkingText(data);
@@ -21162,7 +21733,7 @@ function buildChainTimelineHtml(data, {live = false, filter = 'all', prevThinkTe
     }
   }
   return items + `<div class="chain-tl-item listening${resting ? ' is-resting' : ''}">
-    <span class="chain-tl-dot listen" aria-hidden="true">${buildChainThinkOrbSvg(resting)}</span>
+    ${buildChainWritePenSvg(resting)}
     <div class="chain-tl-listen-label">${buildChainThinkRollHtml(thinkText, prevThinkText)}</div>
   </div>`;
 }
@@ -21207,6 +21778,7 @@ function renderLiveChainPane(){
     if(orbEl) orbEl.dataset.resting = resting ? '1' : '0';
     chainLastResting = resting;
     startChainThinkOrbLoop();
+    startChainPenDoodleLoop();
     const rollEl = body.querySelector('.chain-think-roll');
     if(rollEl && prevThinkText !== thinkText){
       const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -21233,6 +21805,8 @@ function renderLiveChainPane(){
     if(rollEl) scheduleChainThinkRollSettle(rollEl, thinkText);
   }
   startChainThinkOrbLoop();
+  startChainPenDoodleLoop();
+  requestAnimationFrame(()=> syncChainFolderOutlines(body));
   if(nearBottom) body.scrollTop = body.scrollHeight;
 }
 
@@ -21351,6 +21925,7 @@ function renderChainSidebarPanel(){
   const body = $('chainPanelBody');
   if(!body) return;
   body.innerHTML = buildChainTimelineHtml(view?.thoughtChain || {}, {live: false, filter: chainFilterMode || 'all'});
+  requestAnimationFrame(()=> syncChainFolderOutlines(body));
 }
 
 function chainSetOpen(open, opts = {}){
@@ -21622,6 +22197,41 @@ window.tingdaoChain = {
   });
 
   async function onTimelineClick(e, {isLive}){
+    if(!isLive && Date.now() < chainSuppressClickUntil){
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    const jumpBtn = e.target.closest('.chain-folder-jump[data-jump-nid]');
+    if(jumpBtn){
+      e.stopPropagation();
+      if(!isLive && view?.thoughtChain?.nodes){
+        const node = view.thoughtChain.nodes.find(n=>n.id === jumpBtn.dataset.jumpNid);
+        if(node) jumpToChainNode(node);
+      }
+      return;
+    }
+    const earBtn = e.target.closest('.chain-folder-ear[data-ear-nid]');
+    if(earBtn){
+      e.stopPropagation();
+      const folder = earBtn.closest('.chain-folder[data-gid]');
+      const targetNid = earBtn.dataset.earNid;
+      if(folder && targetNid && folder.dataset.nid !== targetNid){
+        chainFolderActiveByGroup.set(folder.dataset.gid, targetNid);
+        if(isLive){
+          const liveBody = $('chainExtBody');
+          if(liveBody){
+            liveBody.innerHTML = buildChainTimelineHtml(liveChainData || {}, {live: true});
+            requestAnimationFrame(()=> syncChainFolderOutlines(liveBody));
+          }
+        } else {
+          renderChainSidebarPanel();
+          const refreshed = $('chainPanelBody')?.querySelector(`.chain-folder[data-gid="${CSS.escape(folder.dataset.gid)}"] .chain-folder-sheet`);
+          if(refreshed) refreshed.classList.add('panel-swap');
+        }
+      }
+      return;
+    }
     const corr = e.target.closest('.chain-corr-word');
     if(corr){
       e.stopPropagation();
@@ -21653,6 +22263,7 @@ window.tingdaoChain = {
       const act = markBtn.dataset.act;
       const on = !markBtn.classList.contains('on');
       markBtn.classList.toggle('on', on);
+      markBtn.setAttribute('aria-pressed', String(on));
       const list = isLive ? liveChainData?.nodes : view?.thoughtChain?.nodes;
       const target = Array.isArray(list) ? list.find(n=>n.id === nid) : null;
       if(target) target[act] = on;
@@ -21663,7 +22274,7 @@ window.tingdaoChain = {
       }catch(_){}
       return;
     }
-    if(!isLive && view?.thoughtChain?.nodes){
+    if(!isLive && !card.classList.contains('chain-folder') && view?.thoughtChain?.nodes){
       const node = view.thoughtChain.nodes.find(n=>n.id === nid);
       if(node) jumpToChainNode(node);
     }
@@ -21671,6 +22282,407 @@ window.tingdaoChain = {
 
   $('chainExtBody').addEventListener('click', e=> onTimelineClick(e, {isLive: true}));
   $('chainPanelBody').addEventListener('click', e=> onTimelineClick(e, {isLive: false}));
+
+  /* 课后专属：05 档案耳卡拖动合并成组（每组最多 3 张）+ 防抖残影幽灵 + 擦边栏自动滚动 */
+  const chainPanelBodyEl = $('chainPanelBody');
+  const chainScrollManager = (typeof sidebarDndKit !== 'undefined' && sidebarDndKit?.DragDropManager)
+    ? new sidebarDndKit.DragDropManager({
+        sensors: [],
+        plugins: [sidebarDndKit.AutoScroller.configure({threshold:{x:0,y:.15}})],
+      })
+    : null;
+  const chainScrollSource = (chainScrollManager && chainPanelBodyEl)
+    ? new sidebarDndKit.Draggable({id:'chain-folder-list', element:chainPanelBodyEl}, chainScrollManager)
+    : null;
+
+  function chainScrollCoordinates(event){
+    if(!chainPanelBodyEl) return {x:event.clientX, y:event.clientY};
+    const rect = chainPanelBodyEl.getBoundingClientRect();
+    // 复用侧边栏策略：横向离开面板暂停滚动；纵向越界钳制到内侧 1px，由 AutoScroller 控制边界加速
+    if(event.clientX < rect.left || event.clientX >= rect.right){
+      return {x:rect.left + rect.width / 2, y:rect.top + rect.height / 2};
+    }
+    return {x:event.clientX, y:Math.max(rect.top + 1, Math.min(event.clientY, rect.bottom - 1))};
+  }
+
+  function removeElWithExit(el, ms = 190){
+    if(!el || !el.isConnected) return;
+    if(el.dataset.leaving === '1') return;
+    el.dataset.leaving = '1';
+    el.classList.remove('is-shown');
+    el.classList.add('is-leaving');
+    setTimeout(()=>{ if(el.isConnected) el.remove(); }, ms);
+  }
+
+  function clearChainDropGhosts(panelBody, immediate = false){
+    if(!panelBody) return;
+    panelBody.querySelectorAll('.drop-merge, .drop-full, .is-dragging-src').forEach(el=>{
+      el.classList.remove('drop-merge', 'drop-full', 'is-dragging-src');
+    });
+    const ghosts = panelBody.querySelectorAll('.chain-drop-slot, .chain-folder-merge-ghost, .chain-folder-full-badge, .is-ghost-ear');
+    ghosts.forEach(el=>{
+      if(immediate) el.remove();
+      else removeElWithExit(el, el.classList.contains('chain-drop-slot') ? 200 : 180);
+    });
+  }
+
+  function clearActiveDropTarget(panelBody, dragState, immediate = false){
+    if(!dragState) return;
+    if(dragState.mergeEl){
+      dragState.mergeEl.classList.remove('drop-merge', 'drop-full');
+      dragState.mergeEl = null;
+    }
+    if(dragState.mergeGhostEl){
+      if(immediate) dragState.mergeGhostEl.remove();
+      else removeElWithExit(dragState.mergeGhostEl, 180);
+      dragState.mergeGhostEl = null;
+    }
+    if(dragState.ghostEarEl){
+      if(immediate) dragState.ghostEarEl.remove();
+      else removeElWithExit(dragState.ghostEarEl, 190);
+      dragState.ghostEarEl = null;
+    }
+    if(dragState.fullBadgeEl){
+      if(immediate) dragState.fullBadgeEl.remove();
+      else removeElWithExit(dragState.fullBadgeEl, 160);
+      dragState.fullBadgeEl = null;
+    }
+    if(dragState.slotEl){
+      if(immediate) dragState.slotEl.remove();
+      else removeElWithExit(dragState.slotEl, 210);
+      dragState.slotEl = null;
+    }
+    dragState.dropKey = 'none';
+  }
+
+  function flyGhostToRect(ghostEl, destEl, opts = {}){
+    if(!ghostEl || !ghostEl.isConnected) return;
+    const dst = destEl ? destEl.getBoundingClientRect() : null;
+    if(!dst || dst.width < 10 || dst.height < 10){
+      ghostEl.style.transition = 'opacity .16s ease, transform .18s cubic-bezier(.4,0,1,1)';
+      ghostEl.style.opacity = '0';
+      ghostEl.style.transform += ' scale(.92)';
+      setTimeout(()=>ghostEl.remove(), 190);
+      return;
+    }
+    const targetTop = dst.top + (opts.offsetTop || 0);
+    const targetLeft = dst.left;
+    const targetScaleX = Math.max(0.75, Math.min(1.15, dst.width / (ghostEl.offsetWidth || dst.width)));
+    ghostEl.style.transition = 'transform .22s cubic-bezier(.16,1,.3,1), opacity .20s ease, box-shadow .22s ease';
+    ghostEl.style.transformOrigin = 'top left';
+    ghostEl.style.boxShadow = '0 2px 6px rgba(20,30,45,.06)';
+    ghostEl.style.transform = `translate3d(${targetLeft}px, ${targetTop}px, 0) scale(${targetScaleX}, 1) rotate(0deg)`;
+    ghostEl.style.opacity = opts.fadeTo != null ? String(opts.fadeTo) : '0';
+    setTimeout(()=>ghostEl.remove(), 235);
+  }
+
+  function finishChainFolderDrag(canceled = false, keepGhost = false){
+    if(!chainFolderDrag) return null;
+    const panelBody = $('chainPanelBody');
+    if(chainScrollManager){
+      try{ chainScrollManager.actions.stop({canceled}); }catch(_){}
+    }
+    const ghostEl = chainFolderDrag.ghostEl;
+    clearActiveDropTarget(panelBody, chainFolderDrag, true);
+    clearChainDropGhosts(panelBody, true);
+    if(!keepGhost && ghostEl) ghostEl.remove();
+    document.body.classList.remove('chain-card-dragging');
+    chainFolderDrag = null;
+    return ghostEl;
+  }
+
+  function applyChainDrop(panelBody, dragState){
+    const sid = view?.id;
+    const nodes = view?.thoughtChain?.nodes;
+    if(!sid || !Array.isArray(nodes) || !dragState?.drop) return;
+    const validIds = nodes.map(n => n.id);
+    const groups = loadChainGroups(sid, validIds);
+    const draggedId = dragState.nid;
+    const drop = dragState.drop;
+
+    if(drop.type === 'merge'){
+      const targetGIdx = groups.findIndex(g => g.includes(drop.targetGid));
+      if(targetGIdx < 0) return;
+      const targetGroup = groups[targetGIdx];
+      if(targetGroup.includes(draggedId)) return;
+      if(targetGroup.length >= 5){
+        toast('每组最多放 5 张档案卡');
+        return;
+      }
+      const srcGIdx = groups.findIndex(g => g.includes(draggedId));
+      if(srcGIdx >= 0){
+        groups[srcGIdx] = groups[srcGIdx].filter(id => id !== draggedId);
+      }
+      targetGroup.push(draggedId);
+      const nextGroups = groups.filter(g => g.length > 0);
+      saveChainGroups(sid, nextGroups);
+      chainFolderActiveByGroup.set(targetGroup[0], draggedId);
+      renderChainSidebarPanel();
+      return;
+    }
+
+    if(drop.type === 'slot'){
+      const nextGroups = [];
+      let insertAt = drop.index;
+      for(let i = 0; i < groups.length; i++){
+        const g = groups[i];
+        const filtered = g.filter(id => id !== draggedId);
+        if(filtered.length === 0 && i < drop.index){
+          insertAt = Math.max(0, insertAt - 1);
+        }
+        if(filtered.length > 0) nextGroups.push(filtered);
+      }
+      const safeIdx = Math.max(0, Math.min(nextGroups.length, insertAt));
+      nextGroups.splice(safeIdx, 0, [draggedId]);
+      saveChainGroups(sid, nextGroups);
+      chainFolderActiveByGroup.set(draggedId, draggedId);
+      renderChainSidebarPanel();
+    }
+  }
+
+  function updateChainDropTarget(panelBody, dragState, clientX, clientY){
+    if(!panelBody || !dragState) return;
+    const folders = Array.from(panelBody.querySelectorAll('.chain-folder[data-gid]'));
+    const validIds = Array.isArray(view?.thoughtChain?.nodes) ? view.thoughtChain.nodes.map(n=>n.id) : [];
+    const nodeIdx = Math.max(0, validIds.indexOf(dragState.nid));
+    const earLabel = formatChainEarNum(nodeIdx);
+
+    // 1. 计算候选目标（带轻微迟滞死区，避免边缘手抖反复切换）
+    let mergeTarget = null;
+    const lockedMergeGid = (dragState.drop?.type === 'merge' || dragState.dropKey.startsWith('full:'))
+      ? dragState.dropKey.split(':')[1] : '';
+    for(const f of folders){
+      const r = f.getBoundingClientRect();
+      const isSticky = f.dataset.gid === lockedMergeGid;
+      const insetY = isSticky ? 6 : 16;
+      const padX = isSticky ? 12 : 6;
+      if(clientY >= r.top + insetY && clientY <= r.bottom - insetY && clientX >= r.left - padX && clientX <= r.right + padX){
+        mergeTarget = f;
+        break;
+      }
+    }
+
+    let nextKey = 'none';
+    let nextDrop = null;
+    let insertIdx = folders.length;
+    let beforeEl = null;
+
+    if(mergeTarget && mergeTarget.dataset.gid !== dragState.srcGid){
+      const count = Number(mergeTarget.dataset.count) || 1;
+      if(count >= 5){
+        nextKey = 'full:' + mergeTarget.dataset.gid;
+        nextDrop = null;
+      } else {
+        nextKey = 'merge:' + mergeTarget.dataset.gid;
+        nextDrop = {type: 'merge', targetGid: mergeTarget.dataset.gid};
+      }
+    } else {
+      const prevSlotIdx = dragState.drop?.type === 'slot' ? dragState.drop.index : -1;
+      for(let i = 0; i < folders.length; i++){
+        const r = folders[i].getBoundingClientRect();
+        const mid = r.top + r.height / 2 + (prevSlotIdx === i ? 8 : (prevSlotIdx === i + 1 ? -8 : 0));
+        if(clientY < mid){
+          insertIdx = i;
+          beforeEl = folders[i];
+          break;
+        }
+      }
+      const srcIdx = folders.findIndex(f => f.dataset.gid === dragState.srcGid);
+      if(dragState.srcCount === 1 && srcIdx >= 0 && (insertIdx === srcIdx || insertIdx === srcIdx + 1)){
+        // 就在原位：直接复用淡隐的原卡占位，不再多生出一张重复的残影卡
+        nextKey = 'home:' + dragState.srcGid;
+        nextDrop = null;
+      } else {
+        nextKey = 'slot:' + insertIdx;
+        nextDrop = {type: 'slot', index: insertIdx};
+      }
+    }
+
+    // 2. 落点未变化时完全不重建 DOM，彻底消除抽搐与动画重启
+    if(nextKey === dragState.dropKey){
+      dragState.drop = nextDrop;
+      return;
+    }
+
+    clearActiveDropTarget(panelBody, dragState, false);
+    dragState.dropKey = nextKey;
+    dragState.drop = nextDrop;
+
+    if(nextKey.startsWith('home:')){
+      return;
+    }
+
+    if(nextKey.startsWith('full:') && mergeTarget){
+      mergeTarget.classList.add('drop-full');
+      const wrap = mergeTarget.querySelector('.chain-folder-sheet-wrap');
+      if(wrap){
+        const badge = document.createElement('span');
+        badge.className = 'chain-folder-full-badge';
+        badge.textContent = '已满 5 张';
+        wrap.appendChild(badge);
+        requestAnimationFrame(()=>{ if(badge.isConnected && !badge.dataset.leaving) badge.classList.add('is-shown'); });
+        dragState.fullBadgeEl = badge;
+      }
+      dragState.mergeEl = mergeTarget;
+      return;
+    }
+
+    if(nextKey.startsWith('merge:') && mergeTarget){
+      mergeTarget.classList.add('drop-merge');
+      const wrap = mergeTarget.querySelector('.chain-folder-sheet-wrap');
+      const ears = mergeTarget.querySelector('.chain-folder-ears');
+      if(wrap){
+        const ghostBack = document.createElement('div');
+        ghostBack.className = 'chain-folder-merge-ghost';
+        wrap.appendChild(ghostBack);
+        requestAnimationFrame(()=>{ if(ghostBack.isConnected && !ghostBack.dataset.leaving) ghostBack.classList.add('is-shown'); });
+        dragState.mergeGhostEl = ghostBack;
+      }
+      if(ears){
+        const ghostEar = document.createElement('span');
+        ghostEar.className = 'chain-folder-ear is-ghost-ear';
+        ghostEar.innerHTML = `<span class="chain-folder-ear-dot" aria-hidden="true"></span>${earLabel}`;
+        ears.appendChild(ghostEar);
+        requestAnimationFrame(()=>{ if(ghostEar.isConnected && !ghostEar.dataset.leaving) ghostEar.classList.add('is-shown'); });
+        dragState.ghostEarEl = ghostEar;
+      }
+      dragState.mergeEl = mergeTarget;
+      return;
+    }
+
+    // 3. 插入/拆出槽：真实卡片残影 + 平滑撑开高度推挤其他卡片
+    const slot = document.createElement('div');
+    slot.className = 'chain-drop-slot';
+    slot.innerHTML = `<div class="chain-drop-slot-card"><span class="chain-drop-slot-ear">${earLabel}</span><div class="chain-drop-slot-title">${esc(dragState.title || '纪要卡片')}</div><div class="chain-drop-slot-bar"></div><div class="chain-drop-slot-bar short"></div></div>`;
+    if(beforeEl) panelBody.insertBefore(slot, beforeEl);
+    else panelBody.appendChild(slot);
+    requestAnimationFrame(()=>{ if(slot.isConnected && !slot.dataset.leaving) slot.classList.add('is-shown'); });
+    dragState.slotEl = slot;
+  }
+
+  if(chainPanelBodyEl){
+    chainPanelBodyEl.addEventListener('scroll', ()=>{
+      if(chainFolderDrag && chainFolderDrag.lastEvent){
+        updateChainDropTarget(chainPanelBodyEl, chainFolderDrag, chainFolderDrag.lastEvent.clientX, chainFolderDrag.lastEvent.clientY);
+      }
+    }, {passive: true});
+  }
+
+  $('chainPanelBody').addEventListener('pointerdown', e=>{
+    if(e.button !== 0) return;
+    if(['recording','paused','stopping'].includes(state)) return;
+    if(chainFilterMode !== 'all') return;
+    if(e.target.closest('.chain-tl-mark, .chain-corr-word, .chain-folder-jump')) return;
+    const folder = e.target.closest('.chain-folder[data-draggable="1"]');
+    if(!folder) return;
+    const earBtn = e.target.closest('.chain-folder-ear[data-ear-nid]');
+    const nid = earBtn ? earBtn.dataset.earNid : folder.dataset.nid;
+    if(!nid) return;
+    const node = (view?.thoughtChain?.nodes || []).find(n => n.id === nid);
+    if(!node) return;
+    const startX = e.clientX, startY = e.clientY;
+    const srcGid = folder.dataset.gid;
+    const srcCount = Number(folder.dataset.count) || 1;
+    const validIds = (view?.thoughtChain?.nodes || []).map(n => n.id);
+    const earNum = formatChainEarNum(Math.max(0, validIds.indexOf(nid)));
+    let started = false;
+
+    const onMove = ev=>{
+      const dx = ev.clientX - startX, dy = ev.clientY - startY;
+      if(!started){
+        if(Math.hypot(dx, dy) < 6) return;
+        started = true;
+        const ghost = document.createElement('div');
+        ghost.className = 'chain-drag-ghost';
+        ghost.innerHTML = `<span class="chain-drag-ghost-ear">${earNum}</span><div class="chain-drag-ghost-title">${esc(node.title || '纪要卡片')}</div>${node.conclusion ? `<div class="chain-drag-ghost-sub">${esc(node.conclusion)}</div>` : ''}`;
+        document.body.appendChild(ghost);
+        document.body.classList.add('chain-card-dragging');
+        const srcFolder = $('chainPanelBody')?.querySelector(`.chain-folder[data-gid="${CSS.escape(srcGid)}"]`);
+        if(srcFolder && srcCount === 1) srcFolder.classList.add('is-dragging-src');
+        chainFolderDrag = {
+          nid, srcGid, srcCount, title: node.title || '',
+          ghostEl: ghost, drop: null, dropKey: 'none',
+          mergeEl: null, mergeGhostEl: null, ghostEarEl: null, fullBadgeEl: null, slotEl: null,
+          lastEvent: ev
+        };
+        if(chainScrollManager && chainScrollSource){
+          try{
+            chainScrollManager.actions.start({source: chainScrollSource, event: ev, coordinates: {x: startX, y: startY}});
+          }catch(_){}
+        }
+      }
+      if(!chainFolderDrag) return;
+      chainFolderDrag.lastEvent = ev;
+      chainFolderDrag.ghostEl.style.transform = `translate3d(${ev.clientX - 36}px, ${ev.clientY - 18}px, 0) scale(.96) rotate(1.2deg)`;
+      if(chainScrollManager){
+        try{
+          chainScrollManager.actions.move({event: ev, to: chainScrollCoordinates(ev)});
+        }catch(_){}
+      }
+      updateChainDropTarget($('chainPanelBody'), chainFolderDrag, ev.clientX, ev.clientY);
+    };
+
+    const onUp = ()=>{
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onUp, true);
+      if(started && chainFolderDrag){
+        chainSuppressClickUntil = Date.now() + 260;
+        const st = chainFolderDrag;
+        const panelBody = $('chainPanelBody');
+        // FLIP 前记录所有卡片当前垂直位置，避免松手后列表瞬移闪现
+        const prevTops = new Map();
+        panelBody?.querySelectorAll('.chain-folder[data-gid]').forEach(el=>{
+          prevTops.set(el.dataset.gid, el.getBoundingClientRect().top);
+        });
+        const prevSlotTop = st.slotEl ? st.slotEl.getBoundingClientRect().top : null;
+        const ghostEl = finishChainFolderDrag(false, true);
+        if(st.drop){
+          applyChainDrop(panelBody, st);
+          panelBody?.querySelectorAll('.chain-folder[data-gid]').forEach(el=>{
+            const isDroppedTarget = el.dataset.nid === st.nid;
+            const prevTop = isDroppedTarget && st.drop?.type === 'slot' && prevSlotTop != null
+              ? prevSlotTop
+              : prevTops.get(el.dataset.gid);
+            if(prevTop == null) return;
+            const nextTop = el.getBoundingClientRect().top;
+            const dy = prevTop - nextTop;
+            if(Math.abs(dy) < 1 && !isDroppedTarget) return;
+            el.style.transition = 'none';
+            el.style.transform = `translate3d(0, ${Math.abs(dy) >= 1 ? dy : 8}px, 0)`;
+            if(isDroppedTarget) el.style.opacity = '0.78';
+            void el.offsetHeight;
+            requestAnimationFrame(()=>{
+              el.style.transition = 'transform .26s cubic-bezier(.16,1,.3,1), opacity .22s ease';
+              el.style.transform = 'translate3d(0, 0, 0)';
+              if(isDroppedTarget) el.style.opacity = '1';
+              setTimeout(()=>{ el.style.transition = ''; el.style.transform = ''; if(isDroppedTarget) el.style.opacity = ''; }, 280);
+            });
+          });
+        }
+        const destEl = panelBody?.querySelector(`.chain-folder[data-nid="${CSS.escape(st.nid)}"] .chain-folder-sheet`)
+          || panelBody?.querySelector(`.chain-folder[data-gid="${CSS.escape(st.srcGid)}"] .chain-folder-sheet`);
+        flyGhostToRect(ghostEl, destEl, {fadeTo: 0});
+      }
+    };
+
+    const onCancel = ()=>{
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onUp, true);
+      if(started && chainFolderDrag){
+        const st = chainFolderDrag;
+        const panelBody = $('chainPanelBody');
+        const ghostEl = finishChainFolderDrag(true, true);
+        const destEl = panelBody?.querySelector(`.chain-folder[data-gid="${CSS.escape(st.srcGid)}"] .chain-folder-sheet`);
+        flyGhostToRect(ghostEl, destEl, {fadeTo: 0});
+      }
+    };
+
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onCancel, true);
+  });
 
   document.addEventListener('click', e=>{
     if(!e.target.closest('#chainCorrPop')) $('chainCorrPop').classList.remove('show');
@@ -21736,7 +22748,10 @@ window.tingdaoChain = {
   new ResizeObserver(()=>{
     if(!$('chainBookmark').hidden) chainPlace();
   }).observe($('feedwrap'));
-  window.addEventListener('resize', ()=>{ if(!$('chainBookmark').hidden) chainPlace(); });
+  window.addEventListener('resize', ()=>{
+    if(!$('chainBookmark').hidden) chainPlace();
+    if($('chainPanel')?.classList.contains('open')) syncChainFolderOutlines($('chainPanelBody'));
+  });
   syncRecordingChain();
 })();
 

@@ -227,23 +227,75 @@
   .tl-item:last-child .tl-line{display:none;}
   .tl-dot{position:absolute; left:0; top:12px; width:8.5px; height:8.5px; border-radius:50%;
     background:var(--g); box-shadow:0 0 0 2.5px var(--side); z-index:2;}
+  .tl-item.tl-new{animation:tlNodeIn .48s cubic-bezier(.16,1,.3,1) both;}
+  @keyframes tlNodeIn{from{opacity:0; transform:translateY(14px) scale(.982);}to{opacity:1; transform:translateY(0) scale(1);}}
+  .tl-item.listening{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:16px 10px 10px; text-align:center;}
+  .write-stage{position:relative; width:96px; height:36px; display:flex; align-items:center; justify-content:center; flex:none;}
+  .write-svg{width:96px; height:36px; display:block; overflow:visible;}
+  .write-trail{fill:none; stroke:var(--gd); stroke-width:1.15; stroke-linecap:round; stroke-linejoin:round; opacity:.34;}
+  .write-pen{color:var(--gd); opacity:.86; filter:drop-shadow(0 1px 2px rgba(20,30,45,.08)); will-change:transform, opacity;}
+  .tl-item.listening.is-resting .write-pen{color:var(--sub); opacity:.48;}
+  .tl-item.listening.is-resting .write-trail{stroke:var(--sub); opacity:.16;}
   .tl-dot.listen{left:-7px; top:4px; width:22px; height:22px; background:radial-gradient(circle, var(--side) 56%, transparent 100%);
     box-shadow:none; display:flex; align-items:center; justify-content:center;}
   .think-orb{width:22px; height:22px; display:block; overflow:visible;}
   .think-orb .orb-node{fill:var(--g-ink);}
   @media (prefers-reduced-motion:reduce){
-    .tl-item.tl-new,.tl-item.tl-new .tl-dot,.tl-item.tl-new .tl-card,.think-line.out,.think-line.in,.micro-strip:hover .micro-arrow{animation:none;}
+    .tl-item.tl-new,.tl-item.tl-new .tl-dot,.tl-item.tl-new .tl-card,.write-pen,.write-trail,.think-line.out,.think-line.in,.micro-strip:hover .micro-arrow{animation:none;}
+    .write-trail.t3{stroke-dashoffset:0; opacity:.30;}
+    .write-pen{transform:translate(36px, -1px) rotate(-2deg); opacity:.72;}
     .think-line.out{display:none;}
     .micro-strip,.micro-arrow{transition:none;}
   }
+
+  /* 05 档案耳卡（无时间戳、无虚线、单一连续矢量描边） */
+  .tl-item.folder{--cf-paper:var(--card); --cf-edge:var(--line); --cf-txt:var(--txt); --cf-sub:var(--sub); --cf-body:var(--heading-ink);
+    --cf-accent:var(--g-ink); --cf-accent-soft:rgba(var(--gd-rgb),.10); --cf-active-border:var(--cf-edge);
+    padding:0 0 13px 0;}
+  html[data-appearance="dark"] .tl-item.folder{--cf-edge:rgba(255,255,255,.10); --cf-body:var(--sub); --cf-accent-soft:rgba(var(--gd-rgb),.16);}
+  .folder-tab-row{display:flex; align-items:flex-end; justify-content:flex-start; gap:4px; padding:0 18px 0 16px; min-height:24px;}
+  .folder-ear{position:relative; z-index:3; height:23px; display:inline-flex; align-items:center; gap:4px;
+    padding:0 8px 1px 7px; margin-bottom:-1px; border:0; border-radius:7px 7px 0 0;
+    background:var(--cf-paper); color:var(--cf-accent); font-size:10.5px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:.05em;}
+  .folder-ear-dot{width:5px; height:5px; border-radius:50%; background:var(--cf-accent); flex:none;}
+  .folder-ear-bridge{position:absolute; bottom:0; width:6px; height:6px; pointer-events:none; z-index:2; display:block;}
+  .folder-ear-bridge.left{left:-6px;}
+  .folder-ear-bridge.right{right:-6px; transform:scaleX(-1);}
+  .folder-ear-bridge path{fill:var(--cf-paper);}
+  .folder-sheet-wrap{position:relative;}
+  .folder-outline{position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:5; overflow:visible;}
+  .folder-outline path{fill:none; stroke:var(--cf-active-border); stroke-width:1; stroke-linejoin:round;}
+  .folder-sheet{position:relative; z-index:2; background:var(--cf-paper); border:0; border-radius:9px;
+    padding:12px 13px 12px; box-shadow:0 2px 6px rgba(30,25,18,.04);}
+  html[data-appearance="dark"] .folder-sheet{box-shadow:0 2px 8px rgba(0,0,0,.22);}
+  .folder-title-row{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; min-height:22px;}
+  .folder-title-row .tl-title{margin:0; flex:1; min-width:0; font-family:inherit; font-size:13.8px; font-weight:650; line-height:1.4; letter-spacing:0; color:var(--cf-txt);}
+  .folder-marks{display:inline-flex; align-items:center; justify-content:center; gap:2px; flex:none; line-height:0;}
+  .folder-marks .tl-mark{background:transparent; color:var(--cf-sub); opacity:.38; width:22px; min-width:22px; height:22px; padding:0; border-radius:6px;
+    display:inline-flex; align-items:center; justify-content:center; transition:opacity .16s ease, color .18s ease, background .16s ease, transform .18s cubic-bezier(.16,1,.3,1);}
+  .folder-marks .tl-mark svg{width:14px; height:14px; display:block;}
+  .tl-item.folder:hover .folder-marks .tl-mark{opacity:.68;}
+  .folder-marks .tl-mark:hover{opacity:1; background:var(--hover); color:var(--cf-txt);}
+  .folder-marks .tl-mark:active{transform:scale(.90);}
+  .folder-marks .tl-mark.star.on{opacity:1; background:transparent; color:var(--noted, #e8b93c);}
+  .folder-marks .tl-mark.star.on svg .ico-star-fill{fill:currentColor; stroke:currentColor;}
+  .folder-marks .tl-mark.q.on{opacity:1; background:transparent; color:var(--cf-accent);}
+  .folder-marks .tl-mark.q.on svg .ico-q-ring{fill:var(--cf-accent-soft); stroke:currentColor;}
+  .folder-sheet .tl-conclusion{position:relative; padding-left:9px; margin-bottom:6px; font-size:12.5px; font-weight:600; line-height:1.48; color:var(--cf-accent);}
+  .folder-sheet .tl-conclusion::before{content:""; position:absolute; left:0; top:3px; bottom:3px; width:2px; border-radius:2px; background:var(--cf-accent);}
+  .folder-sheet .tl-sum{font-size:12px; line-height:1.60; color:var(--cf-body);}
+  .folder-sheet .tl-actions{margin:8px 0 0; padding:7px 0 0; border-top:1px solid rgba(20,30,45,.06); gap:4px;}
+  html[data-appearance="dark"] .folder-sheet .tl-actions{border-top-color:rgba(255,255,255,.07);}
+  .folder-sheet .tl-actions li{padding-left:11px; font-size:12px; line-height:1.46; color:var(--cf-body);}
+  .folder-sheet .tl-actions li::before{width:4px; height:4px; top:7px; background:var(--cf-sub);}
 
   .tl-card{background:rgba(255,255,255,.88); border:1px solid rgba(20,30,45,.075);
     border-radius:var(--radius-3); box-shadow:0 1px 3px rgba(20,30,45,.03); overflow:hidden;}
   html[data-appearance="dark"] .tl-card{background:rgba(41,42,45,.88); border-color:rgba(255,255,255,.08);
     box-shadow:0 1px 3px rgba(0,0,0,.18);}
   .tl-head{display:flex; align-items:center; gap:4px; padding:7px 11px 6px;
-    background:rgba(246,246,248,.62); border-bottom:1px dashed rgba(20,30,45,.12);}
-  html[data-appearance="dark"] .tl-head{background:rgba(255,255,255,.025); border-bottom-color:rgba(255,255,255,.12);}
+    background:rgba(246,246,248,.62);}
+  html[data-appearance="dark"] .tl-head{background:rgba(255,255,255,.025);}
   .tl-time{font-size:var(--fs-meta); font-variant-numeric:tabular-nums; color:var(--sub); font-weight:500;}
   .tl-sp{flex:1;}
   .tl-mark{border:none; background:var(--soft); color:var(--sub); height:20px; min-width:22px; padding:0 5px; border-radius:6px;
@@ -273,13 +325,13 @@
   html[data-appearance="dark"] .tl-quote{background:linear-gradient(rgba(var(--g-rgb),.08), rgba(var(--g-rgb),.08)), rgba(255,255,255,.04);
     color:var(--sub);}
   html[data-appearance="dark"] .tl-quote::before{background:rgba(var(--gd-rgb),.65);}
-  .tl-actions{list-style:none; margin:7px 0 0; padding:6px 0 0; border-top:1px dashed rgba(20,30,45,.10);
+  .tl-actions{list-style:none; margin:7px 0 0; padding:6px 0 0; border-top:1px solid rgba(20,30,45,.06);
     display:flex; flex-direction:column; gap:4px;}
-  html[data-appearance="dark"] .tl-actions{border-top-color:rgba(255,255,255,.10);}
+  html[data-appearance="dark"] .tl-actions{border-top-color:rgba(255,255,255,.07);}
   .tl-actions li{position:relative; padding-left:13px; font-size:12.5px; line-height:1.48; color:var(--heading-ink); overflow-wrap:anywhere;}
   .tl-actions li::before{content:""; position:absolute; left:1px; top:7px; width:5px; height:5px; border-radius:50%; background:var(--gd);}
   html[data-appearance="dark"] .tl-sum,html[data-appearance="dark"] .tl-quote,html[data-appearance="dark"] .tl-actions li{color:var(--sub);}
-  .tl-listen-label{font-size:13px; font-weight:500; color:var(--gd); padding-left:4px; padding-top:0; display:flex; align-items:center; min-height:22px; min-width:0; transition:color .2s ease;}
+  .tl-listen-label{font-size:12px; font-weight:500; color:var(--gd); padding:0; display:flex; align-items:center; justify-content:center; min-height:20px; width:100%; min-width:0; text-align:center; transition:color .2s ease;}
   .tl-item.listening.is-resting .tl-listen-label{color:var(--sub);}
   .tl-item.listening.is-resting .think-orb .orb-node{fill:var(--sub);}
   .think-roll{position:relative; display:block; flex:1; min-width:0; height:22px; line-height:22px; overflow:hidden;
@@ -727,24 +779,25 @@
     }
 
     const trackNew = seenNodeIds instanceof Set;
-    const html = nodes.map(n => {
-      const ts = n.tStart != null ? `${fmt(n.tStart)}${n.tEnd != null ? ' — ' + fmt(n.tEnd) : ''}` : '';
+    const html = nodes.map((n, i) => {
+      const num = String(i + 1).padStart(2, '0');
       const isNewNode = trackNew && n.id && !seenNodeIds.has(n.id);
       const prevUpd = seenNodeUpdates.get(n.id);
       const isUpdatedNode = trackNew && !isNewNode && n.updatedAt && prevUpd !== n.updatedAt;
-      const lvl = n.mode === 'meeting' ? 1 : Math.max(1, Math.min(3, Number(n.level) || 1));
-      return `<article class="tl-item${isNewNode ? ' tl-new' : ''}${isUpdatedNode ? ' tl-updated' : ''}" data-nid="${esc(n.id)}" data-level="${lvl}">
-        <span class="tl-line" aria-hidden="true"></span>
-        <span class="tl-dot" aria-hidden="true"></span>
-        <div class="tl-card">
-          <div class="tl-head">
-            <span class="tl-time">${esc(ts)}</span>
-            <span class="tl-sp"></span>
-            <button type="button" class="tl-mark star ${n.starred ? 'on' : ''}" data-act="starred" title="标记重点">★</button>
-            <button type="button" class="tl-mark q ${n.confused ? 'on' : ''}" data-act="confused" title="标记疑问">？</button>
-          </div>
-          <div class="tl-body">
-            <div class="tl-title">${esc(n.title || '')}</div>
+      const bridge = '<svg class="folder-ear-bridge left" viewBox="0 0 6 6" aria-hidden="true"><path d="M 6 0 A 6 6 0 0 1 0 6 L 6 6 Z"/></svg><svg class="folder-ear-bridge right" viewBox="0 0 6 6" aria-hidden="true"><path d="M 6 0 A 6 6 0 0 1 0 6 L 6 6 Z"/></svg>';
+      return `<article class="tl-item folder${isNewNode ? ' tl-new' : ''}${isUpdatedNode ? ' tl-updated' : ''}" data-nid="${esc(n.id)}" data-level="1">
+        <div class="folder-tab-row">
+          <div class="folder-ear"><span class="folder-ear-dot" aria-hidden="true"></span>${num}${bridge}</div>
+        </div>
+        <div class="folder-sheet-wrap">
+          <div class="folder-sheet">
+            <div class="folder-title-row">
+              <div class="tl-title">${esc(n.title || '')}</div>
+              <div class="folder-marks">
+                <button type="button" class="tl-mark star ${n.starred ? 'on' : ''}" data-act="starred" title="标记重点" aria-label="标记重点" aria-pressed="${n.starred ? 'true' : 'false'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="ico-star-fill" d="M12 3.2l2.68 5.43 5.99.87-4.33 4.22 1.02 5.97L12 16.87l-5.36 2.82 1.02-5.97-4.33-4.22 5.99-.87L12 3.2z"/></svg></button>
+                <button type="button" class="tl-mark q ${n.confused ? 'on' : ''}" data-act="confused" title="标记疑问" aria-label="标记疑问" aria-pressed="${n.confused ? 'true' : 'false'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="ico-q-ring" cx="12" cy="12" r="9"/><path d="M9.4 9.5a2.7 2.7 0 0 1 5.15 1.1c0 1.7-2.55 2.15-2.55 3.65"/><circle cx="12" cy="17.3" r=".7" fill="currentColor" stroke="none"/></svg></button>
+              </div>
+            </div>
             ${renderNodeBodyHtml(n, allCorrs)}
           </div>
         </div>
@@ -752,8 +805,19 @@
     }).join('');
 
     const animateThink = body.childElementCount > 0 && !!prevThinkText && prevThinkText !== thinkText;
+    const penSvg = `<div class="write-stage" aria-hidden="true">
+      <svg class="write-svg" viewBox="0 0 96 36" fill="none">
+        <path class="write-trail trail-prev" d=""/>
+        <path class="write-trail trail-cur" d="M 18 25.5 C 26 20.5, 34 27.5, 44 23.0 C 54 18.8, 63 26.8, 76 22.4"/>
+        <g class="write-pen" transform="translate(38, 24)">
+          <path d="M 0 0 L 2.7 -5.6 L 15.2 -18.1 C 16.0 -18.9 17.2 -18.9 18.0 -18.1 C 18.8 -17.3 18.8 -16.1 18.0 -15.3 L 5.5 -2.8 Z" fill="var(--card)" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/>
+          <path d="M 0 0 L 1.25 -2.55 L 2.55 -1.25 Z" fill="currentColor" stroke="none" opacity=".88"/>
+          <path d="M 2.8 -5.5 Q 4.4 -4.6 5.4 -2.9" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" fill="none" opacity=".68"/>
+        </g>
+      </svg>
+    </div>`;
     const listen = `<div class="tl-item listening${resting ? ' is-resting' : ''}">
-      <span class="tl-dot listen" aria-hidden="true">${buildThinkOrbSvg(resting)}</span>
+      ${penSvg}
       <div class="tl-listen-label">${buildThinkRollHtml(thinkText, animateThink ? prevThinkText : '')}</div>
     </div>`;
 
@@ -770,12 +834,146 @@
     lastResting = resting;
     const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 64;
     body.innerHTML = html + listen;
+    requestAnimationFrame(() => {
+      body.querySelectorAll('.tl-item.folder').forEach(folder => {
+        const wrap = folder.querySelector('.folder-sheet-wrap');
+        const sheet = folder.querySelector('.folder-sheet');
+        const ear = folder.querySelector('.folder-ear');
+        if (!wrap || !sheet || !ear) return;
+        const sr = sheet.getBoundingClientRect();
+        const er = ear.getBoundingClientRect();
+        if (sr.width < 10 || sr.height < 10 || er.width < 6) return;
+        const r = 9, tr = 6, fr = 5.5;
+        const x0 = 0.5, y0 = 0.5, x1 = sr.width - 0.5, y1 = sr.height - 0.5;
+        const eL = Math.max(x0 + r + fr, (er.left - sr.left) + 0.5);
+        const eR = Math.min(x1 - r - fr, (er.right - sr.left) - 0.5);
+        const eTop = -Math.max(0, sr.top - er.top) + 0.5;
+        const d = `M ${x0+r} ${y0} L ${eL-fr} ${y0} A ${fr} ${fr} 0 0 0 ${eL} ${y0-fr} L ${eL} ${eTop+tr} A ${tr} ${tr} 0 0 1 ${eL+tr} ${eTop} L ${eR-tr} ${eTop} A ${tr} ${tr} 0 0 1 ${eR} ${eTop+tr} L ${eR} ${y0-fr} A ${fr} ${fr} 0 0 0 ${eR+fr} ${y0} L ${x1-r} ${y0} A ${r} ${r} 0 0 1 ${x1} ${y0+r} L ${x1} ${y1-r} A ${r} ${r} 0 0 1 ${x1-r} ${y1} L ${x0+r} ${y1} A ${r} ${r} 0 0 1 ${x0} ${y1-r} L ${x0} ${y0+r} A ${r} ${r} 0 0 1 ${x0+r} ${y0} Z`;
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('class', 'folder-outline');
+        svg.setAttribute('viewBox', `0 0 ${sr.width} ${sr.height}`);
+        svg.setAttribute('aria-hidden', 'true');
+        const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p.setAttribute('d', d);
+        svg.appendChild(p);
+        wrap.appendChild(svg);
+      });
+    });
     if (animateThink) {
       const rollEl = body.querySelector('.think-roll');
       if (rollEl) scheduleThinkRollSettle(rollEl, thinkText);
     }
-    startThinkOrbLoop();
+    startPenDoodleLoop();
     if (nearBottom) body.scrollTop = body.scrollHeight;
+  }
+
+  const PEN_DOODLES = [
+    {name:'wave', dur:1450, hold:580, d:'M 16 25.0 C 26 23.2, 34 25.8, 44 23.6 C 54 21.8, 63 25.2, 76 23.2'},
+    {name:'loops', dur:1650, hold:600, d:'M 18 26.5 C 24 26.5, 29 19.0, 26 18.8 C 23 18.6, 23 26.8, 31 26.6 C 39 26.4, 42 18.6, 39 18.6 C 36 18.6, 36 26.6, 45 26.4 C 54 26.2, 57 19.0, 54 19.0 C 51 19.0, 52 26.6, 61 26.2 C 67 25.8, 72 22.8, 75 21.2'},
+    {name:'tight-loops', dur:1600, hold:560, d:'M 20 24.5 C 23 24.5, 26 20.0, 24 20.0 C 22 20.0, 23 24.8, 28 24.6 C 32 24.4, 34 19.8, 32 19.8 C 30 19.8, 31 24.8, 36 24.6 C 40 24.4, 42 20.0, 40 20.0 C 38 20.0, 39 24.6, 44 24.4 C 48 24.2, 50 19.8, 48 19.8 C 46 19.8, 47 24.6, 52 24.4 C 57 24.2, 60 20.2, 58 20.2 C 56 20.2, 58 24.6, 65 24.2 C 70 23.8, 73 22.0, 76 22.4'},
+    {name:'scribble', dur:1850, hold:600, d:'M 40 20.5 C 48 13.5, 60 17.5, 55 24.5 C 49 31.2, 34 29.0, 36 20.8 C 38 13.2, 51 15.0, 47 22.6 C 43 29.8, 59 30.2, 62 22.4 C 65 14.8, 50 12.2, 42 18.8 C 33 25.4, 40 31.8, 49 26.2 C 58 20.8, 66 24.4, 57 28.8'},
+    {name:'zigzag', dur:1250, hold:520, d:'M 24 25.2 L 31 18.2 L 34 26.2 L 42 17.8 L 44 26.6 L 52 18.4 L 54 25.8 L 61 19.8 L 64 25.0 L 70 21.2'},
+    {name:'slanted-hatch', dur:1500, hold:540, d:'M 22 25.6 L 34 18.8 L 28 26.8 L 44 17.6 L 38 27.0 L 54 18.0 L 48 27.2 L 64 18.6 L 58 26.6 L 72 20.0'},
+    {name:'garland', dur:1500, hold:560, d:'M 18 23.0 C 21 27.6, 26 27.2, 29 21.8 C 31 27.4, 37 27.2, 40 21.6 C 42 27.2, 48 27.0, 51 21.8 C 53 27.2, 59 26.8, 62 21.8 C 65 26.6, 70 26.2, 74 22.4'},
+    {name:'tall-cursive', dur:1600, hold:560, d:'M 20 26.0 C 24 18.0, 29 19.0, 27 25.5 C 32 25.0, 38 14.2, 36 25.8 C 41 25.6, 46 19.4, 45 25.8 C 50 25.4, 57 12.8, 54 26.0 C 59 25.4, 65 20.2, 69 24.4 C 72 24.8, 74 23.0, 76 22.2'},
+    {name:'dashes', dur:1350, hold:540, d:'M 16 24.6 Q 22 23.8, 28 24.8 M 34 24.6 Q 40 23.8, 46 24.8 M 52 24.6 Q 58 23.8, 64 24.8 M 70 24.6 Q 74 24.0, 78 24.6'},
+    {name:'double-cross', dur:1450, hold:580, d:'M 16 25.8 C 32 20.6, 52 26.8, 76 22.4 M 18 22.6 C 36 26.8, 56 20.6, 74 25.4'},
+    {name:'check-sweep', dur:1250, hold:620, d:'M 28 23.2 L 34 28.4 L 44 17.6 M 49 24.2 C 56 22.8, 63 25.0, 70 23.4'},
+    {name:'underline', dur:1350, hold:580, d:'M 18 24.8 C 34 22.6, 54 25.6, 75 23.8 M 20 26.8 C 38 25.0, 56 27.4, 73 25.6'}
+  ];
+  let penRaf = 0;
+  const penState = {phase: 'draw', idx: 0, nextIdx: 1, start: 0, fromPt: {x: 18, y: 25.5}, toPt: {x: 38, y: 24.5}, prevD: ''};
+  function sampleDoodlePt(trailEl, dStr, tNorm) {
+    try {
+      const oldD = trailEl.getAttribute('d');
+      if (oldD !== dStr) trailEl.setAttribute('d', dStr);
+      const len = Math.max(1, trailEl.getTotalLength());
+      const pt = trailEl.getPointAtLength(Math.max(0, Math.min(len, len * tNorm)));
+      if (oldD !== dStr) trailEl.setAttribute('d', oldD);
+      return {x: pt.x, y: pt.y};
+    } catch (_) { return {x: 42, y: 24}; }
+  }
+  function startPenDoodleLoop() {
+    if (penRaf) return;
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const tick = now => {
+      const svg = document.querySelector('.write-svg');
+      if (!svg) { penRaf = 0; return; }
+      const trailPrev = svg.querySelector('.write-trail.trail-prev');
+      const trail = svg.querySelector('.write-trail.trail-cur');
+      const pen = svg.querySelector('.write-pen');
+      if (!trail || !pen) { penRaf = 0; return; }
+      if (!penState.start) penState.start = now;
+      const isResting = !!document.querySelector('.tl-item.listening.is-resting');
+      if (reduced || isResting) {
+        if (trailPrev) trailPrev.style.opacity = '0';
+        trail.setAttribute('d', PEN_DOODLES[0].d);
+        trail.style.strokeDasharray = 'none';
+        trail.style.strokeDashoffset = '0';
+        trail.style.opacity = isResting ? '0.16' : '0.30';
+        pen.setAttribute('transform', 'translate(42, 23.5) rotate(-10)');
+        pen.style.opacity = isResting ? '0.48' : '0.72';
+        penRaf = requestAnimationFrame(tick);
+        return;
+      }
+      const cur = PEN_DOODLES[penState.idx % PEN_DOODLES.length];
+      const drawDur = cur.dur, holdDur = cur.hold, travelDur = 460;
+      let elapsed = now - penState.start;
+      if (penState.phase === 'draw' && elapsed >= drawDur) {
+        penState.phase = 'hold'; penState.start = now; elapsed = 0;
+      } else if (penState.phase === 'hold' && elapsed >= holdDur) {
+        const step = 1 + Math.floor(Math.random() * (PEN_DOODLES.length - 1));
+        penState.nextIdx = (penState.idx + step) % PEN_DOODLES.length;
+        penState.prevD = cur.d;
+        penState.fromPt = sampleDoodlePt(trail, cur.d, 1);
+        penState.toPt = sampleDoodlePt(trail, PEN_DOODLES[penState.nextIdx].d, 0);
+        penState.phase = 'travel'; penState.start = now; elapsed = 0;
+      } else if (penState.phase === 'travel' && elapsed >= travelDur) {
+        penState.idx = penState.nextIdx; penState.phase = 'draw'; penState.start = now; elapsed = 0;
+      }
+      if (penState.phase === 'travel') {
+        const p = Math.max(0, Math.min(1, elapsed / travelDur));
+        const ease = p < 0.5 ? 2*p*p : 1 - Math.pow(-2*p + 2, 2)/2;
+        if (trailPrev && penState.prevD) {
+          if (trailPrev.dataset.d !== penState.prevD) { trailPrev.dataset.d = penState.prevD; trailPrev.setAttribute('d', penState.prevD); }
+          trailPrev.style.strokeDasharray = 'none';
+          trailPrev.style.strokeDashoffset = '0';
+          trailPrev.style.opacity = (0.24 * (1 - ease)).toFixed(3);
+        }
+        trail.style.opacity = '0';
+        const px = penState.fromPt.x + (penState.toPt.x - penState.fromPt.x) * ease;
+        const py = penState.fromPt.y + (penState.toPt.y - penState.fromPt.y) * ease + Math.sin(p * Math.PI) * -5.8;
+        pen.setAttribute('transform', `translate(${px.toFixed(2)}, ${py.toFixed(2)}) rotate(${(Math.sin(p * Math.PI) * 5.2).toFixed(2)})`);
+        pen.style.opacity = '0.78';
+        penRaf = requestAnimationFrame(tick);
+        return;
+      }
+      const activeD = PEN_DOODLES[penState.idx % PEN_DOODLES.length];
+      if (trailPrev) trailPrev.style.opacity = '0';
+      if (trail.dataset.doodle !== activeD.name) { trail.dataset.doodle = activeD.name; trail.setAttribute('d', activeD.d); }
+      let len = 1;
+      try { len = Math.max(1, trail.getTotalLength()); } catch (_) {}
+      trail.style.strokeDasharray = String(len);
+      let drawT = 1, trailOp = 0.36, penLift = 0, tilt = 0;
+      if (penState.phase === 'draw') {
+        const u = Math.max(0, Math.min(1, elapsed / drawDur));
+        drawT = activeD.name === 'scribble' ? u : (u < 0.5 ? 2*u*u : 1 - Math.pow(-2*u + 2, 2)/2);
+        tilt = activeD.name === 'scribble' ? Math.sin(u * Math.PI * 10) * 4.5 : Math.sin(u * Math.PI * 4) * 2.4;
+      } else {
+        const h = Math.max(0, Math.min(1, elapsed / holdDur));
+        trailOp = 0.36 - h * 0.12;
+        penLift = -Math.sin(Math.min(1, h * 1.4) * Math.PI * 0.5) * 2.5;
+        tilt = 2.2 * h;
+      }
+      trail.style.strokeDashoffset = String(len * (1 - drawT));
+      trail.style.opacity = trailOp.toFixed(3);
+      let pt = {x: 42, y: 24};
+      try { pt = trail.getPointAtLength(Math.max(0, Math.min(len, len * drawT))); } catch (_) {}
+      pen.setAttribute('transform', `translate(${pt.x.toFixed(2)}, ${(pt.y + penLift).toFixed(2)}) rotate(${tilt.toFixed(2)})`);
+      pen.style.opacity = '0.86';
+      penRaf = requestAnimationFrame(tick);
+    };
+    penRaf = requestAnimationFrame(tick);
   }
 
   async function loadLive() {

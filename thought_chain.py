@@ -104,6 +104,7 @@ def empty_chain_state(mode: str = DEFAULT_MODE) -> dict:
         "sessionSummary": "",
         "outline": [],
         "nodes": [],
+        "groups": [],
         "pendingFlags": [],
         "corrections": [],
         "buffer": {
@@ -130,6 +131,9 @@ def _normalize_chain_state(raw: dict | None) -> dict:
     for key in ("outline", "nodes", "pendingFlags", "corrections"):
         if isinstance(raw.get(key), list):
             base[key] = copy.deepcopy(raw[key])
+    if isinstance(raw.get("groups"), list):
+        valid_ids = {str(n.get("id")) for n in base["nodes"] if isinstance(n, dict) and n.get("id")}
+        base["groups"] = sanitize_groups(raw.get("groups"), valid_ids)
     buf = raw.get("buffer")
     if isinstance(buf, dict):
         merged_buf = dict(base["buffer"])
@@ -146,6 +150,31 @@ def _normalize_chain_state(raw: dict | None) -> dict:
         })
         base["buffer"] = merged_buf
     return base
+
+
+def sanitize_groups(raw_groups: list | None, valid_ids: set[str] | None = None, max_per_group: int = 5) -> list[list[str]]:
+    """清洗并校验卡片叠放分组：去重、过滤无效节点、每组最多 5 张。"""
+    if not isinstance(raw_groups, list):
+        return []
+    used: set[str] = set()
+    cleaned: list[list[str]] = []
+    for g in raw_groups:
+        if not isinstance(g, list):
+            continue
+        item: list[str] = []
+        for raw_id in g:
+            nid = str(raw_id or "").strip()
+            if not nid or nid in used:
+                continue
+            if valid_ids is not None and nid not in valid_ids:
+                continue
+            if len(item) >= max_per_group:
+                break
+            used.add(nid)
+            item.append(nid)
+        if item:
+            cleaned.append(item)
+    return cleaned
 
 
 def _chain_path(session_dir: Path) -> Path:

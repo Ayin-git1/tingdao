@@ -125,9 +125,10 @@ test('stage-1 header uses top gradient veil with detach-only action, shadow seam
   assert.match(cardCss, /border-bottom:1px dashed/);
   assert.match(html, /class="chain-tl-card"/);
   assert.match(html, /class="chain-tl-body"/);
-  assert.match(companionHtml, /class="tl-card"/);
-  assert.match(companionHtml, /class="tl-body"/);
-  assert.match(companionHtml, /border-bottom:1px dashed/);
+  assert.match(companionHtml, /class="tl-item folder/);
+  assert.match(companionHtml, /class="folder-sheet"/);
+  assert.match(companionHtml, /class="write-stage"/);
+  assert.doesNotMatch(companionHtml, /border-bottom:1px dashed/);
 
   const syncFn = blockBetween(html, 'function syncRecordingChain(', '\nfunction expandChainPane(');
   assert.match(syncFn, /collapseChainPane\(wasCompact\)/);

@@ -33,6 +33,22 @@ test('sidebar transitions settle before the long-manuscript request starts',asyn
  assert.equal(requests,0,'a cancelled entry must not start a late request');
 });
 
+test('long transcripts between one and two hours wait for sidebar entry motion without showing the 2h mask',async()=>{
+ const start=html.indexOf('async function loadSession('),end=html.indexOf('\nfunction exitView()',start);
+ let releaseMotion,requests=0,previews=0;
+ const classes=new Set(),nodes=new Map();
+ const node=id=>{if(!nodes.has(id))nodes.set(id,{hidden:false,classList:{remove(){},contains(){return false;}}});return nodes.get(id);};
+ const c=vm.createContext({hideTranscriptFormatTools(){},transcriptViewGeneration:0,setTranscriptLoading(){},view:null,document:{body:{classList:{add:name=>classes.add(name)}}},$:node,
+ closeAllNotes(){},hideTranscriptImageDropIndicator(){},posDirty:false,lastHistRaw:[{id:'ninety',duration:5401}],
+ showTranscriptLoadingPreview(){previews++;},transcriptNeedsLoading:d=>d.duration>7200,waitForSidebarEntryMotion:()=>new Promise(resolve=>releaseMotion=resolve),
+ api:()=>{requests++;return new Promise(()=>{});}});
+ vm.runInContext(html.slice(start,end),c);const load=c.loadSession('ninety');
+ assert.equal(previews,0,'1.5h transcript should not show the >2h skeleton preview');
+ assert.equal(requests,0,'session JSON must not compete with the sidebar selection transition');
+ assert.equal(typeof releaseMotion,'function');c.transcriptViewGeneration++;releaseMotion();await load;
+ assert.equal(requests,0);
+});
+
 test('the entry gate waits for actual row transitions and ignores continuous animations',async()=>{
  let release;const finished=new Promise(resolve=>release=resolve);
  const c=vm.createContext({nextTranscriptPaint:()=>Promise.resolve(),$:()=>({getAnimations:()=>[
@@ -70,8 +86,10 @@ test('skeleton sentences arrive in order with varied paragraph lengths and keep 
  c.Math.random=(()=>{let n=0;return()=>[.1,.9,.5,.3,.7][n++%5];})();c.prepareTranscriptSkeleton();
  const paces=new Set([...skeleton.innerHTML.matchAll(/class="tsb" style="[^"]*--duration:(\d+)ms/g)].map(m=>m[1]));
  assert.ok(paces.size>1,'paragraphs extrude at different speeds');
- // 每条从左向右长出(随机起笔), 再叠一道同步流光; 平时暂停, 骨架出现才跑
- assert.match(html,/animation:skelWrite var\(--duration,220ms\) cubic-bezier\(\.22,\.61,\.36,1\) var\(--delay,0ms\) both,\s*skelShine [^;]*infinite;\s*animation-play-state:paused;/);
+ // 每条从左向右长出(随机起笔), 再由单层 GPU 合成流光扫过整片骨架; 平时暂停, 骨架出现才跑
+ assert.match(html,/animation:skelWrite var\(--duration,220ms\) cubic-bezier\(\.22,\.61,\.36,1\) var\(--delay,0ms\) both;\s*animation-play-state:paused;/);
+ assert.match(html,/\.sk-body::after\{[^}]*transform:translate3d\(-240px,0,0\);\s*will-change:transform;\s*animation:skelShine [^;]*infinite;\s*animation-play-state:paused;\}/);
+ assert.match(html,/@keyframes skelShine\{\s*from\{transform:translate3d\(-240px,0,0\);\}/);
  assert.match(html,/@keyframes skelWrite\{\s*from\{opacity:0; clip-path:inset\(0 100% 0 0\);\}/);
  assert.match(html,/\.sk-body \.line,\.sk-body \.tsb\{height:12px; border-radius:0;\}/);
 });

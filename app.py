@@ -46,7 +46,7 @@ import thought_chain
 import numpy as np
 import sherpa_onnx
 
-APP_VERSION = "3.2.0"
+APP_VERSION = "3.2.0.1"
 
 # Finder/Dock 启动的 GUI 进程 PATH 不含 homebrew, 主动补齐(ffmpeg/SwitchAudioSource 所在)
 if platform.system() == "Darwin":
@@ -7326,6 +7326,18 @@ class App:
             thought_chain.write_thought_chain(d, tc)
             return {"ok": True, "node": target}
 
+    def thought_chain_save_groups(self, sid=None, groups=None):
+        d = self._validate_sid(sid)
+        with self._chain_file_lock:
+            tc = thought_chain.read_thought_chain(d)
+            if tc is None:
+                raise RuntimeError("该项目暂无思维链记录")
+            valid_ids = {str(n.get("id")) for n in (tc.get("nodes") or []) if isinstance(n, dict) and n.get("id")}
+            cleaned = thought_chain.sanitize_groups(groups, valid_ids, max_per_group=5)
+            tc["groups"] = cleaned
+            thought_chain.write_thought_chain(d, tc)
+            return {"ok": True, "groups": cleaned}
+
     def thought_chain_revert_correction(self, sid, correction_id, revert=True):
         live = self._live_chain_for(sid)
         if live is not None:
@@ -8602,6 +8614,11 @@ class Handler(BaseHTTPRequestHandler):
                     confused=body.get("confused"),
                     unread=body.get("unread"),
                     mark_all_read=bool(body.get("mark_all_read")),
+                ))
+            if u.path == "/api/thought_chain/groups":
+                return self._json(APP.thought_chain_save_groups(
+                    sid=body.get("id"),
+                    groups=body.get("groups"),
                 ))
             if u.path == "/api/thought_chain/correction/revert":
                 return self._json(APP.thought_chain_revert_correction(
