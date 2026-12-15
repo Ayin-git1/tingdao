@@ -10,12 +10,19 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets" / "readme"
-VERSION = sys.argv[1] if len(sys.argv) > 1 else "3.2.0"
+VERSION = sys.argv[1] if len(sys.argv) > 1 else "3.2.0.2"
 
-PAPER, DEEP = "#F7F6F2", "#567764"
-# 竹青 晴蓝 青莲 松石 橘红 胭脂 —— HSL presets from the app, with a deeper ink of each hue for numerals.
-SWATCHES = [("竹青", "#CBEBDB", "#416C57"), ("晴蓝", "#C9DFF2", "#395974"), ("青莲", "#DFD4F2", "#503C71"),
-            ("松石", "#C8EAE5", "#416C66"), ("橘红", "#F8D9C3", "#7D4F31"), ("胭脂", "#F5D1D9", "#763846")]
+# 呼应全新品牌图标：象牙暖瓷底 + 晴蓝主色 + 蜂蜜金 + 珊瑚朱红 + 银灰金属
+PAPER, DEEP = "#F4EFE4", "#2B7FE0"
+INK, SUB, MUTED = "#1C2A3B", "#4C5D70", "#7E8C9B"
+# 晴蓝 冰蓝 蜂蜜金 珊瑚红 银灰
+SWATCHES = [
+    ("晴蓝", "#9ECAFF", "#1D6FD1"),
+    ("冰蓝", "#D0E7FF", "#3A7FC4"),
+    ("蜂蜜金", "#FFE29A", "#C47D0E"),
+    ("珊瑚红", "#FFC9C2", "#D44839"),
+    ("银灰", "#DCE4EE", "#58677A"),
+]
 SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif"
 
 # Pinyon Script "Folio" outline at 100 units, baseline y=0 (from the font embedded in index.html).
@@ -27,13 +34,13 @@ def hero():
     import base64
     icon = base64.b64encode((OUT / "app-icon-192.png").read_bytes()).decode()
     pills = []
-    items = [("本地转写", 0), ("AI 摘要目录", 1), ("时间线笔记", 5), ("间隔复习", 2)]
+    items = [("本地转写", 0), ("AI 摘要目录", 1), ("时间线笔记", 2), ("间隔复习", 3)]
     widths = [round(text_width(t, 18) + 52) for t, _ in items]
     x = 600 - (sum(widths) + 12 * (len(items) - 1)) / 2
     for (label, sw), w in zip(items, widths):
-        pills.append(f'<rect x="{x:.1f}" y="310" width="{w}" height="38" rx="19" fill="#FFFFFF" fill-opacity=".78" stroke="#1C2A22" stroke-opacity=".08"/>'
-                     f'<circle cx="{x + 20:.1f}" cy="329" r="5" fill="{SWATCHES[sw][1]}" stroke="{SWATCHES[sw][2]}" stroke-opacity=".45"/>'
-                     f'<text x="{x + 33:.1f}" y="336" font-family="{SANS}" font-size="18" font-weight="500" fill="#2E3A33">{label}</text>')
+        pills.append(f'<rect x="{x:.1f}" y="310" width="{w}" height="38" rx="19" fill="#FFFFFF" fill-opacity=".86" stroke="{INK}" stroke-opacity=".08"/>'
+                     f'<circle cx="{x + 20:.1f}" cy="329" r="5" fill="{SWATCHES[sw][1]}" stroke="{SWATCHES[sw][2]}" stroke-opacity=".5"/>'
+                     f'<text x="{x + 33:.1f}" y="336" font-family="{SANS}" font-size="18" font-weight="500" fill="{INK}">{label}</text>')
         x += w + 12
     folio_w = 179.2 * .62
     title_w = 2 * 64 + 14 + folio_w
@@ -43,25 +50,25 @@ def hero():
   <desc id="desc">听道 Folio：本地优先的录音、转写与笔记工具，把声音留成文字。支持本地转写、AI 摘要目录、时间线笔记与间隔复习，适用于 macOS 和 Windows。</desc>
   <defs>
     <clipPath id="card"><rect width="1200" height="420" rx="24"/></clipPath>
-    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="70"/></filter>
-    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="{PAPER}"/></linearGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="74"/></filter>
+    <linearGradient id="base" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FCF9F2"/><stop offset="1" stop-color="{PAPER}"/></linearGradient>
   </defs>
   <g clip-path="url(#card)">
     <rect width="1200" height="420" fill="url(#base)"/>
-    <g filter="url(#soft)" opacity=".9">
-      <circle cx="250" cy="90" r="170" fill="{SWATCHES[0][1]}"/>
-      <circle cx="980" cy="70" r="160" fill="{SWATCHES[1][1]}"/>
-      <circle cx="1040" cy="400" r="150" fill="{SWATCHES[5][1]}"/>
-      <circle cx="140" cy="420" r="130" fill="{SWATCHES[2][1]}"/>
+    <g filter="url(#soft)" opacity=".78">
+      <circle cx="210" cy="80" r="175" fill="#B9DBFF"/>
+      <circle cx="990" cy="90" r="165" fill="#FFE6A8"/>
+      <circle cx="1010" cy="400" r="155" fill="#FFCFC8"/>
+      <circle cx="170" cy="410" r="145" fill="#DCE9FA"/>
     </g>
   </g>
-  <rect x=".5" y=".5" width="1199" height="419" rx="24" fill="none" stroke="#1C2A22" stroke-opacity=".07"/>
-  <image x="556" y="44" width="88" height="88" href="data:image/png;base64,{icon}" xlink:href="data:image/png;base64,{icon}"/>
-  <text x="{tx:.1f}" y="222" font-family="{SANS}" font-size="64" font-weight="700" letter-spacing="1" fill="#1C2A22">听道</text>
-  <path transform="translate({tx + 128 + 14:.1f} 220) scale(.62)" fill="{DEEP}" d="{FOLIO_PATH}"/>
-  <text x="600" y="272" text-anchor="middle" font-family="{SANS}" font-size="24" font-weight="400" fill="#55625A">把声音，留成文字。本地优先的录音、转写与笔记。</text>
+  <rect x=".5" y=".5" width="1199" height="419" rx="24" fill="none" stroke="{INK}" stroke-opacity=".07"/>
+  <image x="556" y="42" width="88" height="88" href="data:image/png;base64,{icon}" xlink:href="data:image/png;base64,{icon}"/>
+  <text x="{tx:.1f}" y="220" font-family="{SANS}" font-size="64" font-weight="700" letter-spacing="1" fill="{INK}">听道</text>
+  <path transform="translate({tx + 128 + 14:.1f} 218) scale(.62)" fill="{DEEP}" d="{FOLIO_PATH}"/>
+  <text x="600" y="272" text-anchor="middle" font-family="{SANS}" font-size="24" font-weight="400" fill="{SUB}">把声音，留成文字。本地优先的录音、转写与笔记。</text>
   {"".join(pills)}
-  <text x="600" y="392" text-anchor="middle" font-family="{SANS}" font-size="14" font-weight="500" letter-spacing="2" fill="#8A968E">MACOS · WINDOWS</text>
+  <text x="600" y="392" text-anchor="middle" font-family="{SANS}" font-size="14" font-weight="500" letter-spacing="2" fill="{MUTED}">MACOS · WINDOWS</text>
 </svg>
 '''
 
@@ -80,9 +87,9 @@ def badge(index, title):
     width = round(46 + text_width(title, 21) + 24)
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="52" viewBox="0 0 {width} 52" role="img" aria-labelledby="title">
   <title id="title">{title}</title>
-  <rect x=".5" y=".5" width="{width - 1}" height="51" rx="25.5" fill="#FFFFFF" stroke="#1C2A22" stroke-opacity=".1"/>
-  <circle cx="26" cy="26" r="6" fill="{fill}" stroke="{deep}" stroke-opacity=".45"/>
-  <text x="44" y="33" font-family="{SANS}" font-size="21" font-weight="600" fill="#1C2A22">{title}</text>
+  <rect x=".5" y=".5" width="{width - 1}" height="51" rx="25.5" fill="#FCF9F2" stroke="{INK}" stroke-opacity=".1"/>
+  <circle cx="26" cy="26" r="6" fill="{fill}" stroke="{deep}" stroke-opacity=".5"/>
+  <text x="44" y="33" font-family="{SANS}" font-size="21" font-weight="600" fill="{INK}">{title}</text>
 </svg>
 '''
 

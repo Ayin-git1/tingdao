@@ -40,7 +40,7 @@
       "icons/Tingdao.icns"
     ],
     "macOS": {
-      "bundleVersion": "3.2.0.1",
+      "bundleVersion": "3.2.0.2",
       "minimumSystemVersion": "12.3",
       "infoPlist": "Info.plist",
       "dmg": {

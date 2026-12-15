@@ -46,7 +46,7 @@ import thought_chain
 import numpy as np
 import sherpa_onnx
 
-APP_VERSION = "3.2.0.1"
+APP_VERSION = "3.2.0.2"
 
 # Finder/Dock 启动的 GUI 进程 PATH 不含 homebrew, 主动补齐(ffmpeg/SwitchAudioSource 所在)
 if platform.system() == "Darwin":
@@ -7998,7 +7998,7 @@ class Handler(BaseHTTPRequestHandler):
                 theme_color = {"h": h % 360, "s": max(0, min(100, s)),
                                "l": max(20, min(92, l))}
             except (AttributeError, TypeError, ValueError):
-                theme_color = {"h": 150, "s": 45, "l": 86}
+                theme_color = {"h": 208, "s": 62, "l": 87}
             theme_color_json = json.dumps(
                 json.dumps(theme_color, separators=(",", ":")))
             # 项目列表快照同注入: 首帧就画出上次的侧栏, 真实扫描结果随后静默替换。
